@@ -258,14 +258,19 @@ export default function App() {
               Cloudflare D1. Aby zsynchronizować postęp na innym urządzeniu, wpisz tam poniższy kod:
             </p>
 
-            <div className="flex items-center justify-between gap-2 rounded-md border border-[var(--line)] bg-[var(--canvas)] px-3 py-2.5">
-              <code className="font-mono text-sm font-semibold tracking-wider text-[var(--ink)]">
-                {store.syncCode}
-              </code>
+            <div className="flex items-center justify-between gap-2 rounded-md border-2 border-[var(--accent)] bg-[var(--surface-muted)] px-3 py-2.5">
+              <input
+                type="text"
+                readOnly
+                aria-label="Twój kod synchronizacji"
+                value={store.syncCode}
+                onFocus={(e) => e.currentTarget.select()}
+                className="w-full min-w-0 bg-transparent font-mono text-base font-bold tracking-widest text-[var(--ink)] focus:outline-none select-all"
+              />
               <button
                 type="button"
                 onClick={() => void handleCopyCode()}
-                className="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium bg-[var(--surface)] border border-[var(--line)] text-[var(--ink)] hover:bg-[var(--surface-muted)] cursor-pointer"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded px-2.5 py-1.5 text-xs font-medium bg-[var(--surface)] border border-[var(--line)] text-[var(--ink)] hover:bg-[var(--canvas)] cursor-pointer"
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
                 {copied ? 'Skopiowano' : 'Kopiuj'}
