@@ -1,0 +1,643 @@
+import { useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Search,
+} from 'lucide-react';
+import {
+  BIBLE_BOOKS,
+  PLAN_SECTIONS,
+  TOTAL_CHAPTERS,
+} from '../data/bibleBooks';
+import {
+  computeCurrentDayNumber,
+  getDailyReadings,
+  getMaxPlanDays,
+  type PlanMode,
+  type PlanTrack,
+} from '../data/readingPlans';
+
+interface TodayViewProps {
+  planMode: PlanMode;
+  tracks: PlanTrack[];
+  startDate: string;
+  selectedDay: number;
+  totalReadCount: number;
+  isChapterRead: (bookId: string, chapter: number) => boolean;
+  onToggleRead: (bookId: string, chapter: number) => void;
+  onOpenChapter: (bookId: string, chapter: number) => void;
+  onDayChange: (day: number) => void;
+  onStartDateChange: (iso: string) => void;
+  onSwitchPlan: (mode: PlanMode) => void;
+  onGoToStages: () => void;
+}
+
+export function TodayView({
+  planMode,
+  tracks,
+  startDate,
+  selectedDay,
+  totalReadCount,
+  isChapterRead,
+  onToggleRead,
+  onOpenChapter,
+  onDayChange,
+  onStartDateChange,
+  onSwitchPlan,
+  onGoToStages,
+}: TodayViewProps) {
+  const maxDays = getMaxPlanDays(tracks);
+  const todayIndex = computeCurrentDayNumber(startDate, maxDays);
+  const assignment = getDailyReadings(tracks, selectedDay);
+  const overallPercent = Math.round((totalReadCount / TOTAL_CHAPTERS) * 100);
+  const dayCompletedCount = assignment.readings.filter(
+    (r) => r && isChapterRead(r.bookId, r.chapter)
+  ).length;
+  const dayAvailableCount = assignment.readings.filter(Boolean).length;
+
+  return (
+    <div className="space-y-12">
+      {/* Editorial Hero Split */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch border-b border-[var(--line)] pb-10">
+        <div className="lg:col-span-7 flex flex-col justify-between gap-8">
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ink-muted)]">
+              <span>{planMode === '4year' ? 'Plan 4-letni' : 'Plan roczny'}</span>
+              <span aria-hidden="true">·</span>
+              <span>4 tory równolegle</span>
+              <span aria-hidden="true">·</span>
+              <span>1 rozdział dziennie na tor</span>
+            </div>
+
+            <h1 className="font-display text-4xl md:text-5xl font-semibold tracking-tight text-[var(--ink)] leading-[1.1] text-balance">
+              Czytaj całe Pismo Święte z o. Adamem Szustakiem
+            </h1>
+
+            <p className="text-[15px] text-[var(--ink-secondary)] leading-relaxed max-w-xl">
+              Każdy rozdział ma podpięty odcinek z kanału Langusta na Palmie, powiązane serie
+              rekolekcyjne (m.in. Straszne rekolekcje dla Apokalipsy, Pachnidła, Mleko i miód)
+              oraz tekst Biblii z podświetlaniem litera po literze.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4">
+            {/* Interactive Plan Switcher */}
+            <div className="flex items-center gap-1 p-1 bg-[var(--surface-muted)] rounded-md">
+              <button
+                type="button"
+                onClick={() => onSwitchPlan('4year')}
+                className={`px-3.5 py-2 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  planMode === '4year'
+                    ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
+                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+                }`}
+              >
+                Plan 4-letni
+              </button>
+              <button
+                type="button"
+                onClick={() => onSwitchPlan('1year')}
+                className={`px-3.5 py-2 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  planMode === '1year'
+                    ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
+                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+                }`}
+              >
+                Plan roczny
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={onGoToStages}
+              className="px-4 py-2 text-xs font-medium border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-muted)] transition-colors rounded-md whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Zobacz 13 etapów
+            </button>
+          </div>
+        </div>
+
+        <div className="lg:col-span-5 relative overflow-hidden bg-[var(--surface-muted)] border border-[var(--line)] min-h-[240px]">
+          <img
+            src="/src/assets/images/bible_hero_light_1798301802359.jpg"
+            alt="Otwarte Pismo Święte w ciepłym świetle poranka"
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent flex items-end p-6">
+            <div className="text-white space-y-1">
+              <div className="text-xs text-white/80 tabular-nums">
+                Twój łączny postęp · {totalReadCount} z {TOTAL_CHAPTERS} rozdziałów
+              </div>
+              <div className="font-display text-3xl font-semibold tabular-nums">
+                {overallPercent}%
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Progress Strip */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-6 pb-8 border-b border-[var(--line)]">
+        <div className="space-y-1">
+          <div className="text-xs text-[var(--ink-muted)]">Przeczytane rozdziały</div>
+          <div className="font-display text-2xl font-semibold text-[var(--ink)] tabular-nums">
+            {totalReadCount} / {TOTAL_CHAPTERS}
+          </div>
+        </div>
+        <div className="space-y-1">
+          <div className="text-xs text-[var(--ink-muted)]">Wybrany dzień planu</div>
+          <div className="font-display text-2xl font-semibold text-[var(--ink)] tabular-nums">
+            Dzień {selectedDay}
+          </div>
+        </div>
+        <div className="space-y-1">
+          <div className="text-xs text-[var(--ink-muted)]">Ukończone dziś</div>
+          <div className="font-display text-2xl font-semibold text-[var(--ink)] tabular-nums">
+            {dayCompletedCount} / {dayAvailableCount}
+          </div>
+        </div>
+        <div className="space-y-1">
+          <div className="text-xs text-[var(--ink-muted)]">Data rozpoczęcia</div>
+          <input
+            type="date"
+            value={startDate}
+            onChange={(e) => onStartDateChange(e.target.value)}
+            aria-label="Data rozpoczęcia planu"
+            className="text-sm font-medium bg-[var(--surface)] border border-[var(--line)] px-2.5 py-1 text-[var(--ink)] rounded-md tabular-nums cursor-pointer"
+          />
+        </div>
+      </section>
+
+      {/* Daily 4 Tracks */}
+      <section className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="font-display text-2xl font-semibold text-[var(--ink)]">
+              Dzisiejsze czytanie na 4 tory
+            </h2>
+            <p className="text-xs text-[var(--ink-muted)] mt-1">
+              {selectedDay === todayIndex
+                ? 'Zestaw zaplanowany na dzisiaj — po jednym rozdziale z każdego toru.'
+                : `Przeglądasz dzień ${selectedDay} (dzisiaj wypada dzień ${todayIndex}).`}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={selectedDay <= 1}
+              onClick={() => onDayChange(Math.max(1, selectedDay - 1))}
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-muted)] disabled:opacity-35 rounded-md transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Poprzedni
+            </button>
+            <button
+              type="button"
+              onClick={() => onDayChange(todayIndex)}
+              className="px-3 py-1.5 text-xs font-medium border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-muted)] rounded-md transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Dzisiaj
+            </button>
+            <button
+              type="button"
+              disabled={selectedDay >= maxDays}
+              onClick={() => onDayChange(Math.min(maxDays, selectedDay + 1))}
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-muted)] disabled:opacity-35 rounded-md transition-colors cursor-pointer"
+            >
+              Następny
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {tracks.map((track, idx) => {
+            const ref = assignment.readings[idx];
+            const read = ref ? isChapterRead(ref.bookId, ref.chapter) : false;
+            const trackCompleted = track.chapters.filter((c) =>
+              isChapterRead(c.bookId, c.chapter)
+            ).length;
+            const trackPct = Math.round((trackCompleted / Math.max(1, track.chapters.length)) * 100);
+
+            return (
+              <div
+                key={track.id}
+                className="border border-[var(--line)] bg-[var(--surface)] p-6 flex flex-col justify-between gap-6"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
+                    <span className="font-medium text-[var(--ink-secondary)]">{track.shortName}</span>
+                    <span className="tabular-nums">
+                      {trackCompleted} / {track.chapters.length} ({trackPct}%)
+                    </span>
+                  </div>
+
+                  {/* Thin progress bar */}
+                  <div className="h-1 w-full bg-[var(--surface-muted)] overflow-hidden">
+                    <div
+                      className="h-full bg-[var(--accent)] transition-all duration-300"
+                      style={{ width: `${trackPct}%` }}
+                    />
+                  </div>
+
+                  {ref ? (
+                    <div className="pt-2 space-y-1">
+                      <h3 className="font-display text-2xl font-semibold text-[var(--ink)]">
+                        {ref.bookName} {ref.chapter}
+                      </h3>
+                      <p className="text-xs text-[var(--ink-muted)] leading-relaxed">
+                        {track.description}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="pt-2 space-y-1">
+                      <h3 className="font-display text-xl font-medium text-[var(--ink)]">
+                        Tor ukończony
+                      </h3>
+                      <p className="text-xs text-[var(--ink-muted)]">
+                        Wszystkie rozdziały tego toru zostały już zaplanowane do dnia {track.chapters.length}.
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {ref && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[var(--line)]">
+                    <button
+                      type="button"
+                      onClick={() => onOpenChapter(ref.bookId, ref.chapter)}
+                      className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium bg-[var(--ink)] text-[var(--surface)] hover:opacity-90 rounded-md transition-opacity whitespace-nowrap cursor-pointer"
+                    >
+                      <BookOpen className="w-3.5 h-3.5" />
+                      Czytaj i słuchaj
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onToggleRead(ref.bookId, ref.chapter)}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                        read
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                          : 'border-[var(--line)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+                      }`}
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      {read ? 'Przeczytany' : 'Zaznacz'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+interface StagesViewProps {
+  isChapterRead: (bookId: string, chapter: number) => boolean;
+  onToggleRead: (bookId: string, chapter: number) => void;
+  onOpenChapter: (bookId: string, chapter: number) => void;
+}
+
+export function StagesView({
+  isChapterRead,
+  onToggleRead,
+  onOpenChapter,
+}: StagesViewProps) {
+  const [openSectionId, setOpenSectionId] = useState<string>('mt');
+
+  return (
+    <div className="space-y-8">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch pb-6 border-b border-[var(--line)]">
+        <div className="md:col-span-8 flex flex-col justify-center space-y-2">
+          <div className="text-xs text-[var(--ink-muted)]">
+            Plan 4-letni · Dokładna kolejność 13 etapów
+          </div>
+          <h1 className="font-display text-3xl md:text-4xl font-semibold text-[var(--ink)] text-balance">
+            Kolejność ksiąg w planie czteroletnim
+          </h1>
+          <p className="text-sm text-[var(--ink-secondary)] max-w-2xl leading-relaxed">
+            Ewangelia Mateusza, Dzieje Apostolskie, Tora, Ewangelia Marka, Listy Pawła,
+            księgi historyczne, Ewangelia Łukasza, reszta listów apostolskich, księgi mądrościowe,
+            Ewangelia Jana, Apokalipsa, księgi prorockie i pozostałe księgi.
+          </p>
+        </div>
+        <div className="md:col-span-4 border border-[var(--line)] bg-[var(--surface-muted)] overflow-hidden min-h-[140px]">
+          <img
+            src="/src/assets/images/scripture_study_desk_1798301804573.jpg"
+            alt="Biurko do studium Pisma Świętego z książką, mosiężną zakładką i herbatą"
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover"
+          />
+        </div>
+      </div>
+
+      <div className="divide-y divide-[var(--line)] border-y border-[var(--line)]">
+        {PLAN_SECTIONS.map((section) => {
+          const books = BIBLE_BOOKS.filter((b) => b.section === section.id);
+          const totalInSection = books.reduce((s, b) => s + b.chapters, 0);
+          let completedInSection = 0;
+          for (const b of books) {
+            for (let ch = 1; ch <= b.chapters; ch++) {
+              if (isChapterRead(b.id, ch)) completedInSection++;
+            }
+          }
+          const pct = Math.round((completedInSection / Math.max(1, totalInSection)) * 100);
+          const isOpen = openSectionId === section.id;
+
+          return (
+            <div key={section.id} className="bg-[var(--canvas)]">
+              <button
+                type="button"
+                onClick={() => setOpenSectionId(isOpen ? '' : section.id)}
+                className="w-full py-5 px-2 flex flex-wrap items-center justify-between gap-4 text-left hover:bg-[var(--surface-muted)]/40 transition-colors cursor-pointer"
+              >
+                <div className="space-y-1 min-w-0 flex-1">
+                  <div className="flex items-center gap-2 text-xs text-[var(--ink-muted)]">
+                    <span className="tabular-nums font-medium text-[var(--accent)]">
+                      {String(section.order).padStart(2, '0')}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>Rok {section.yearGroup}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="tabular-nums">{books.length} {books.length === 1 ? 'księga' : books.length < 5 ? 'księgi' : 'ksiąg'}</span>
+                  </div>
+                  <h2 className="font-display text-xl font-semibold text-[var(--ink)]">
+                    {section.title}
+                  </h2>
+                  <p className="text-xs text-[var(--ink-secondary)]">{section.description}</p>
+                </div>
+
+                <div className="flex items-center gap-5 shrink-0">
+                  <div className="text-right space-y-1">
+                    <div className="text-xs font-medium text-[var(--ink)] tabular-nums">
+                      {completedInSection} / {totalInSection} ({pct}%)
+                    </div>
+                    <div className="w-28 h-1 bg-[var(--surface-muted)] overflow-hidden">
+                      <div
+                        className="h-full bg-[var(--accent)] transition-all duration-300"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                  {isOpen ? (
+                    <ChevronUp className="w-4 h-4 text-[var(--ink-muted)]" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-[var(--ink-muted)]" />
+                  )}
+                </div>
+              </button>
+
+              {isOpen && (
+                <div className="pb-8 pt-2 px-2 space-y-6">
+                  {books.map((book) => {
+                    let bookRead = 0;
+                    for (let ch = 1; ch <= book.chapters; ch++) {
+                      if (isChapterRead(book.id, ch)) bookRead++;
+                    }
+                    return (
+                      <div key={book.id} className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="text-sm font-semibold text-[var(--ink)]">
+                            {book.name}
+                            {book.isDeuterocanonical && (
+                              <span className="ml-2 text-xs font-normal text-[var(--ink-muted)]">
+                                (deuterokanoniczna)
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-xs text-[var(--ink-muted)] tabular-nums">
+                            {bookRead} / {book.chapters} rozdziałów
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-6 sm:grid-cols-10 md:grid-cols-12 lg:grid-cols-14 gap-1.5">
+                          {Array.from({ length: book.chapters }, (_, i) => i + 1).map((ch) => {
+                            const read = isChapterRead(book.id, ch);
+                            return (
+                              <button
+                                key={ch}
+                                type="button"
+                                onClick={() => onOpenChapter(book.id, ch)}
+                                onContextMenu={(e) => {
+                                  e.preventDefault();
+                                  onToggleRead(book.id, ch);
+                                }}
+                                title={`${book.name} ${ch} — kliknij, aby otworzyć (prawy przycisk: oznacz jako przeczytany)`}
+                                className={`h-9 text-xs font-medium tabular-nums border transition-colors cursor-pointer ${
+                                  read
+                                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)] dark:text-[#fde047]'
+                                    : 'border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--ink-muted)]'
+                                }`}
+                              >
+                                {ch}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+interface TracksViewProps {
+  planMode: PlanMode;
+  tracks: PlanTrack[];
+  isChapterRead: (bookId: string, chapter: number) => boolean;
+  onToggleRead: (bookId: string, chapter: number) => void;
+  onOpenChapter: (bookId: string, chapter: number) => void;
+  onSwitchPlan: (mode: PlanMode) => void;
+}
+
+export function TracksView({
+  planMode,
+  tracks,
+  isChapterRead,
+  onToggleRead,
+  onOpenChapter,
+  onSwitchPlan,
+}: TracksViewProps) {
+  const [activeTrackId, setActiveTrackId] = useState<number>(1);
+  const [filter, setFilter] = useState<'all' | 'unread' | 'read'>('all');
+  const [query, setQuery] = useState('');
+
+  const activeTrack = tracks.find((t) => t.id === activeTrackId) || tracks[0];
+
+  const filteredChapters = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return activeTrack.chapters
+      .map((ch, idx) => ({ ...ch, day: idx + 1, read: isChapterRead(ch.bookId, ch.chapter) }))
+      .filter((item) => {
+        if (filter === 'unread' && item.read) return false;
+        if (filter === 'read' && !item.read) return false;
+        if (!q) return true;
+        return (
+          item.bookName.toLowerCase().includes(q) ||
+          item.bookAbbr.toLowerCase().includes(q) ||
+          `${item.bookName} ${item.chapter}`.toLowerCase().includes(q) ||
+          `dzień ${item.day}`.includes(q)
+        );
+      });
+  }, [activeTrack, filter, isChapterRead, query]);
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-[var(--line)]">
+        <div className="space-y-2">
+          <div className="text-xs text-[var(--ink-muted)]">
+            {planMode === '4year' ? 'Plan 4-letni' : 'Plan roczny'} · Harmonogram 4 torów
+          </div>
+          <h1 className="font-display text-3xl md:text-4xl font-semibold text-[var(--ink)]">
+            Cztery tory równolegle
+          </h1>
+        </div>
+
+        <div className="flex items-center gap-1 p-1 bg-[var(--surface-muted)] rounded-md">
+          <button
+            type="button"
+            onClick={() => onSwitchPlan('4year')}
+            className={`px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer ${
+              planMode === '4year'
+                ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
+                : 'text-[var(--ink-secondary)]'
+            }`}
+          >
+            Plan 4-letni
+          </button>
+          <button
+            type="button"
+            onClick={() => onSwitchPlan('1year')}
+            className={`px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer ${
+              planMode === '1year'
+                ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
+                : 'text-[var(--ink-secondary)]'
+            }`}
+          >
+            Plan roczny
+          </button>
+        </div>
+      </div>
+
+      {/* Track selector tabs */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {tracks.map((track) => {
+          const done = track.chapters.filter((c) => isChapterRead(c.bookId, c.chapter)).length;
+          const isSelected = track.id === activeTrack.id;
+          return (
+            <button
+              key={track.id}
+              type="button"
+              onClick={() => setActiveTrackId(track.id)}
+              className={`text-left p-4 border transition-colors cursor-pointer ${
+                isSelected
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                  : 'border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--surface-muted)]/60'
+              }`}
+            >
+              <div className="text-sm font-semibold text-[var(--ink)] truncate">{track.shortName}</div>
+              <div className="text-xs text-[var(--ink-muted)] mt-1 tabular-nums">
+                {done} / {track.chapters.length} rozdziałów
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Filter & search bar */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="relative flex-1 min-w-[220px] max-w-sm">
+          <Search className="w-4 h-4 text-[var(--ink-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Szukaj księgi, rozdziału lub dnia…"
+            className="w-full pl-9 pr-3 py-2 text-sm border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] rounded-md"
+          />
+        </div>
+
+        <div className="flex items-center gap-1 p-1 bg-[var(--surface-muted)] rounded-md">
+          {([
+            ['all', 'Wszystkie'],
+            ['unread', 'Do przeczytania'],
+            ['read', 'Przeczytane'],
+          ] as const).map(([val, label]) => (
+            <button
+              key={val}
+              type="button"
+              onClick={() => setFilter(val)}
+              className={`px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                filter === val
+                  ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
+                  : 'text-[var(--ink-secondary)]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Chapter table */}
+      <div className="border-y border-[var(--line)] divide-y divide-[var(--line)]">
+        {filteredChapters.slice(0, 120).map((item) => (
+          <div
+            key={item.id}
+            className="flex items-center justify-between gap-4 py-3 px-2 hover:bg-[var(--surface-muted)]/40 transition-colors"
+          >
+            <button
+              type="button"
+              onClick={() => onOpenChapter(item.bookId, item.chapter)}
+              className="flex items-center gap-4 min-w-0 flex-1 text-left cursor-pointer"
+            >
+              <span className="text-xs font-mono tabular-nums text-[var(--ink-muted)] w-16 shrink-0">
+                Dzień {item.day}
+              </span>
+              <span className="text-sm font-medium text-[var(--ink)] truncate">
+                {item.bookName} {item.chapter}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onToggleRead(item.bookId, item.chapter)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border rounded-md transition-colors shrink-0 cursor-pointer ${
+                item.read
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)] dark:text-[#fde047]'
+                  : 'border-[var(--line)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+              }`}
+            >
+              <Check className="w-3.5 h-3.5" />
+              {item.read ? 'Przeczytany' : 'Oznacz'}
+            </button>
+          </div>
+        ))}
+        {filteredChapters.length > 120 && (
+          <div className="py-4 text-center text-xs text-[var(--ink-muted)]">
+            Wyświetlono pierwsze 120 z {filteredChapters.length} rozdziałów. Użyj wyszukiwarki, aby zawęzić listę.
+          </div>
+        )}
+        {filteredChapters.length === 0 && (
+          <div className="py-10 text-center text-sm text-[var(--ink-muted)]">
+            Brak rozdziałów pasujących do wybranego filtra.
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

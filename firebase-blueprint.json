@@ -1,0 +1,115 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private reading preferences and summary state for a signed-in reader. No PII such as email or phone is stored.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the profile owner."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional display name shown in the reader profile."
+        },
+        "planMode": {
+          "type": "string",
+          "enum": ["4year", "1year"],
+          "description": "Active Bible reading plan duration."
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["light", "dark"],
+          "description": "Preferred visual theme."
+        },
+        "translation": {
+          "type": "string",
+          "enum": ["UBG18", "BW", "BG"],
+          "description": "Preferred Polish Bible translation code."
+        },
+        "startDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Plan start date in ISO YYYY-MM-DD format."
+        },
+        "lastBookId": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^[a-z0-9_]+$",
+          "description": "Identifier of the last opened Bible book."
+        },
+        "lastChapter": {
+          "type": "integer",
+          "description": "Last opened chapter number (1 to 150)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last profile update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "planMode",
+        "theme",
+        "translation",
+        "startDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BookProgress": {
+      "title": "BookProgress",
+      "description": "Completed chapter numbers for a single Bible book owned by the authenticated reader. Bounded to at most 150 chapters (Psalms).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the progress owner."
+        },
+        "bookId": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^[a-z0-9_]+$",
+          "description": "Normalized Polish book identifier matching document ID."
+        },
+        "chapters": {
+          "type": "array",
+          "description": "List of completed chapter numbers for this book (maximum 150)."
+        },
+        "completedCount": {
+          "type": "integer",
+          "description": "Number of completed chapters in this book (0 to 150)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last chapter completion update."
+        }
+      },
+      "required": ["ownerId", "bookId", "chapters", "completedCount", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user reading plan preferences and last opened chapter. Accessible exclusively by the owning user."
+    },
+    "/users/{userId}/books/{bookId}": {
+      "schema": { "$ref": "#/entities/BookProgress" },
+      "description": "Per-book completed chapters subcollection owned by the parent user. Syncs across browsers and devices."
+    }
+  }
+}

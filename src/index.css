@@ -1,0 +1,113 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-serif: "Lora", Georgia, Cambria, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+}
+
+:root {
+  --canvas: #f8f6f1;
+  --surface: #ffffff;
+  --surface-muted: #f0ece3;
+  --ink: #1c1917;
+  --ink-secondary: #57534e;
+  --ink-muted: #78716c;
+  --line: #e4ded3;
+  --accent: #9a5b13;
+  --accent-strong: #78430b;
+  --accent-soft: #f6e9cf;
+  --highlight-bg: rgba(250, 204, 21, 0.34);
+  --highlight-letter: #b45309;
+}
+
+.dark {
+  --canvas: #11100e;
+  --surface: #1a1815;
+  --surface-muted: #24211c;
+  --ink: #f3eee5;
+  --ink-secondary: #c9c1b4;
+  --ink-muted: #968d80;
+  --line: #2e2a24;
+  --accent: #eab308;
+  --accent-strong: #facc15;
+  --accent-soft: rgba(234, 179, 8, 0.14);
+  --highlight-bg: rgba(250, 204, 21, 0.18);
+  --highlight-letter: #fde047;
+}
+
+html {
+  font-family: var(--font-sans);
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--canvas);
+  color: var(--ink);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-reading {
+  font-family: var(--font-serif);
+}
+
+/* Smooth yellow letter-by-letter karaoke highlight */
+.karaoke-letter {
+  transition: color 70ms linear, background-color 90ms linear;
+}
+
+.karaoke-letter-active {
+  color: var(--highlight-letter);
+  font-weight: 600;
+}
+
+.dark .karaoke-letter-active {
+  color: #fde047;
+  text-shadow: 0 0 12px rgba(250, 204, 21, 0.35);
+}
+
+.karaoke-letter-read {
+  color: var(--accent-strong);
+}
+
+.dark .karaoke-letter-read {
+  color: #facc15;
+}
+
+.karaoke-word-current {
+  background-color: var(--highlight-bg);
+  border-radius: 3px;
+  box-shadow: 0 0 0 2px var(--highlight-bg);
+}
+
+.dark .karaoke-word-current {
+  background-color: rgba(250, 204, 21, 0.18);
+  box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.18);
+}
+
+/* Clean custom scrollbars for sidebar */
+.subtle-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.subtle-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.subtle-scroll::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .karaoke-letter,
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

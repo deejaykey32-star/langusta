@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "langusta",
+  "compatibility_date": "2026-12-26",
+  "pages_build_output_dir": "./dist",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "langusta-db",
+      "database_id": "194d6973-d107-4c59-a544-2321b02c0b93"
+    }
+  ]
+}

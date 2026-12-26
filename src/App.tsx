@@ -1,0 +1,328 @@
+import { useMemo, useState } from 'react';
+import { Check, Cloud, Copy, Moon, RefreshCw, Sun, X } from 'lucide-react';
+import { useReadingStore } from './hooks/useReadingStore';
+import {
+  computeCurrentDayNumber,
+  getMaxPlanDays,
+  getOrderedFourYearChapters,
+  getPlanTracks,
+} from './data/readingPlans';
+import { StagesView, TodayView, TracksView } from './components/PlanViews';
+import { ChapterReader } from './components/ChapterReader';
+
+type AppView = 'today' | 'stages' | 'tracks' | 'reader';
+
+export default function App() {
+  const store = useReadingStore();
+  const [view, setView] = useState<AppView>('today');
+  const [activeBookId, setActiveBookId] = useState<string>(store.lastBookId || 'mt');
+  const [activeChapter, setActiveChapter] = useState<number>(store.lastChapter || 1);
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [codeInput, setCodeInput] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  const tracks = useMemo(() => getPlanTracks(store.planMode), [store.planMode]);
+  const orderedChapters = useMemo(() => getOrderedFourYearChapters(), []);
+  const maxDays = useMemo(() => getMaxPlanDays(tracks), [tracks]);
+  const [selectedDay, setSelectedDay] = useState<number>(() =>
+    computeCurrentDayNumber(store.startDate, maxDays)
+  );
+
+  const openChapter = (bookId: string, chapter: number) => {
+    setActiveBookId(bookId);
+    setActiveChapter(chapter);
+    store.setLastOpened(bookId, chapter);
+    setView('reader');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleCopyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(store.syncCode);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const handleApplySyncCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const ok = await store.switchSyncCode(codeInput);
+    if (ok) {
+      setCodeInput('');
+      setSyncModalOpen(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[var(--canvas)] text-[var(--ink)] transition-colors duration-200">
+      {/* Clean 3-Zone Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-[var(--line)] bg-[var(--canvas)]/95 backdrop-blur">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-6">
+          {/* Zone 1: Brand wordmark */}
+          <button
+            type="button"
+            onClick={() => setView('today')}
+            className="font-display text-lg sm:text-xl font-semibold tracking-tight text-[var(--ink)] whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Słowo i Langusta
+          </button>
+
+          {/* Zone 2: Primary navigation links */}
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[var(--ink-secondary)]">
+            {([
+              ['today', 'Dzisiaj'],
+              ['stages', 'Plan 4-letni'],
+              ['tracks', 'Tory'],
+              ['reader', 'Czytnik'],
+            ] as const).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setView(id)}
+                className={`whitespace-nowrap shrink-0 transition-colors cursor-pointer pb-0.5 ${
+                  view === id
+                    ? 'text-[var(--ink)] border-b border-[var(--accent)]'
+                    : 'hover:text-[var(--ink)]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+
+          {/* Zone 3: Theme switch + D1 cloud sync action */}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={store.toggleTheme}
+              aria-label={store.theme === 'dark' ? 'Przełącz na motyw jasny' : 'Przełącz na motyw ciemny'}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-muted)] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {store.theme === 'dark' ? (
+                <>
+                  <Sun className="w-3.5 h-3.5 text-[#eab308]" />
+                  <span className="hidden sm:inline">Jasny</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Ciemny</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSyncModalOpen(true)}
+              title={`Synchronizacja Cloudflare D1 — kod: ${store.syncCode}`}
+              className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-muted)] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {store.isSyncing ? (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin text-[var(--accent)]" />
+              ) : (
+                <Cloud
+                  className={`w-3.5 h-3.5 ${
+                    store.cloudConnected ? 'text-emerald-600' : 'text-[var(--ink-muted)]'
+                  }`}
+                />
+              )}
+              <span className="hidden sm:inline">
+                {store.cloudConnected ? 'Chmura D1' : 'Synchronizuj'}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* Compact mobile navigation row */}
+        <nav className="flex md:hidden items-center justify-around border-t border-[var(--line)] px-2 h-10 text-xs font-medium text-[var(--ink-secondary)]">
+          {([
+            ['today', 'Dzisiaj'],
+            ['stages', '13 etapów'],
+            ['tracks', 'Tory'],
+            ['reader', 'Czytnik'],
+          ] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setView(id)}
+              className={`px-2 py-1 whitespace-nowrap cursor-pointer ${
+                view === id ? 'text-[var(--ink)] font-semibold' : ''
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
+        {store.syncError && (
+          <div className="border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3 text-xs text-[var(--ink)]">
+            {store.syncError}
+          </div>
+        )}
+
+        {view === 'today' && (
+          <TodayView
+            planMode={store.planMode}
+            tracks={tracks}
+            startDate={store.startDate}
+            selectedDay={selectedDay}
+            totalReadCount={store.totalReadCount}
+            isChapterRead={store.isChapterRead}
+            onToggleRead={(b, c) => void store.toggleChapterRead(b, c)}
+            onOpenChapter={openChapter}
+            onDayChange={setSelectedDay}
+            onStartDateChange={(iso) => {
+              store.setStartDate(iso);
+              setSelectedDay(computeCurrentDayNumber(iso, maxDays));
+            }}
+            onSwitchPlan={(mode) => {
+              store.setPlanMode(mode);
+              const nextMax = getMaxPlanDays(getPlanTracks(mode));
+              setSelectedDay(computeCurrentDayNumber(store.startDate, nextMax));
+            }}
+            onGoToStages={() => setView('stages')}
+          />
+        )}
+
+        {view === 'stages' && (
+          <StagesView
+            isChapterRead={store.isChapterRead}
+            onToggleRead={(b, c) => void store.toggleChapterRead(b, c)}
+            onOpenChapter={openChapter}
+          />
+        )}
+
+        {view === 'tracks' && (
+          <TracksView
+            planMode={store.planMode}
+            tracks={tracks}
+            isChapterRead={store.isChapterRead}
+            onToggleRead={(b, c) => void store.toggleChapterRead(b, c)}
+            onOpenChapter={openChapter}
+            onSwitchPlan={(mode) => {
+              store.setPlanMode(mode);
+              const nextMax = getMaxPlanDays(getPlanTracks(mode));
+              setSelectedDay(computeCurrentDayNumber(store.startDate, nextMax));
+            }}
+          />
+        )}
+
+        {view === 'reader' && (
+          <ChapterReader
+            bookId={activeBookId}
+            chapter={activeChapter}
+            isRead={store.isChapterRead(activeBookId, activeChapter)}
+            translation={store.translation}
+            orderedChapters={orderedChapters}
+            onToggleRead={(b, c) => void store.toggleChapterRead(b, c)}
+            onTranslationChange={store.setTranslation}
+            onSelectChapter={openChapter}
+            onBackToPlan={() => setView('today')}
+          />
+        )}
+      </main>
+
+      {/* Cloud D1 Sync Modal */}
+      {syncModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setSyncModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-lg border border-[var(--line)] bg-[var(--surface)] p-6 shadow-xl space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Cloud className="w-4 h-4 text-[var(--accent)]" />
+                <h2 className="font-display text-lg font-semibold text-[var(--ink)]">
+                  Synchronizacja postępów (Cloudflare D1)
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSyncModalOpen(false)}
+                className="p-1 text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
+              Twój postęp czytania Biblii zapisuje się automatycznie w darmowej bazie danych
+              Cloudflare D1. Aby zsynchronizować postęp na innym urządzeniu, wpisz tam poniższy kod:
+            </p>
+
+            <div className="flex items-center justify-between gap-2 rounded-md border border-[var(--line)] bg-[var(--canvas)] px-3 py-2.5">
+              <code className="font-mono text-sm font-semibold tracking-wider text-[var(--ink)]">
+                {store.syncCode}
+              </code>
+              <button
+                type="button"
+                onClick={() => void handleCopyCode()}
+                className="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium bg-[var(--surface)] border border-[var(--line)] text-[var(--ink)] hover:bg-[var(--surface-muted)] cursor-pointer"
+              >
+                {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                {copied ? 'Skopiowano' : 'Kopiuj'}
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleApplySyncCode(e)} className="space-y-2.5 pt-2 border-t border-[var(--line)]">
+              <label className="block text-xs font-medium text-[var(--ink)]">
+                Masz już kod z innego urządzenia? Wpisz go tutaj:
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={codeInput}
+                  onChange={(e) => setCodeInput(e.target.value)}
+                  placeholder="np. LANG-AB12-CD34"
+                  className="flex-1 rounded-md border border-[var(--line)] bg-[var(--canvas)] px-3 py-1.5 text-xs font-mono uppercase text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+                />
+                <button
+                  type="submit"
+                  className="rounded-md bg-[var(--ink)] px-3.5 py-1.5 text-xs font-medium text-[var(--surface)] hover:opacity-90 cursor-pointer"
+                >
+                  Połącz
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Quiet Editorial Footer */}
+      <footer className="border-t border-[var(--line)] mt-12">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-8 flex flex-wrap items-center justify-between gap-4 text-xs text-[var(--ink-muted)]">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-display text-sm text-[var(--ink)]">Słowo i Langusta</span>
+            <span aria-hidden="true">·</span>
+            <span>Nagrania z oficjalnego kanału YouTube Langusta na Palmie (o. Adam Szustak OP)</span>
+          </div>
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={store.toggleTheme}
+              className="hover:text-[var(--ink)] transition-colors cursor-pointer"
+            >
+              Motyw: {store.theme === 'dark' ? 'ciemny' : 'jasny'}
+            </button>
+            <a
+              href="https://www.youtube.com/@Langustanapalmie"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-[var(--ink)] transition-colors"
+            >
+              YouTube @Langustanapalmie
+            </a>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}

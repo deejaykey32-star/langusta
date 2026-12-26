@@ -1,0 +1,645 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  ExternalLink,
+  Loader2,
+  Play,
+} from 'lucide-react';
+import { BOOKS_BY_ID, PLAN_SECTIONS } from '../data/bibleBooks';
+import { getCuratedRelatedVideos, VERIFIED_READING_VIDEOS } from '../data/relatedSeries';
+import type { ChapterRef } from '../data/readingPlans';
+import type { TranslationCode } from '../hooks/useReadingStore';
+import {
+  SyncedYouTubePlayer,
+  type PlayerTimeSnapshot,
+  type SyncedYouTubePlayerHandle,
+} from './SyncedYouTubePlayer';
+import {
+  KaraokeBibleText,
+  type BibleVerse,
+  type TranscriptSegment,
+} from './KaraokeBibleText';
+
+interface YouTubeVideoItem {
+  videoId: string;
+  title: string;
+  channel: string;
+  duration: string;
+  durationSeconds: number;
+  thumbnail: string;
+}
+
+interface ActiveMedia {
+  videoId: string;
+  title: string;
+  subtitle: string;
+  kind: string;
+  searchUrl: string;
+}
+
+interface ChapterReaderProps {
+  bookId: string;
+  chapter: number;
+  isRead: boolean;
+  translation: TranslationCode;
+  orderedChapters: ChapterRef[];
+  onToggleRead: (bookId: string, chapter: number) => void;
+  onTranslationChange: (code: TranslationCode) => void;
+  onSelectChapter: (bookId: string, chapter: number) => void;
+  onBackToPlan: () => void;
+}
+
+export function ChapterReader({
+  bookId,
+  chapter,
+  isRead,
+  translation,
+  orderedChapters,
+  onToggleRead,
+  onTranslationChange,
+  onSelectChapter,
+  onBackToPlan,
+}: ChapterReaderProps) {
+  const book = BOOKS_BY_ID[bookId] || BOOKS_BY_ID['mt'];
+  const sectionMeta = PLAN_SECTIONS.find((s) => s.id === book.section);
+  const playerRef = useRef<SyncedYouTubePlayerHandle | null>(null);
+
+  const [verses, setVerses] = useState<BibleVerse[]>([]);
+  const [bibleLoading, setBibleLoading] = useState(false);
+  const [bibleError, setBibleError] = useState<string | null>(null);
+
+  const [primaryVideo, setPrimaryVideo] = useState<YouTubeVideoItem | null>(null);
+  const [discoveredRelated, setDiscoveredRelated] = useState<YouTubeVideoItem[]>([]);
+  const [youtubeSearchUrl, setYoutubeSearchUrl] = useState<string>('');
+  const [videoLoading, setVideoLoading] = useState(false);
+  const [resolvingCardIdx, setResolvingCardIdx] = useState<number | null>(null);
+
+  const [activeMedia, setActiveMedia] = useState<ActiveMedia | null>(null);
+
+  const [playerState, setPlayerState] = useState<PlayerTimeSnapshot>({
+    currentTime: 0,
+    duration: 0,
+    isPlaying: false,
+    playbackRate: 1,
+  });
+
+  const [transcriptSegments, setTranscriptSegments] = useState<TranscriptSegment[]>([]);
+  const [transcriptAvailable, setTranscriptAvailable] = useState(false);
+  const [transcriptLoading, setTranscriptLoading] = useState(false);
+  const [transcriptError, setTranscriptError] = useState<string | null>(null);
+  const [transcriptSource, setTranscriptSource] = useState<
+    'youtube_captions' | 'gemini_video' | 'gemini_summary' | null
+  >(null);
+
+  const curatedSeries = useMemo(
+    () => getCuratedRelatedVideos(book.id, book.name, chapter),
+    [book.id, book.name, chapter]
+  );
+
+  // Prev/Next navigation in the exact 13-stage sequence
+  const currentIdx = useMemo(
+    () => orderedChapters.findIndex((c) => c.bookId === book.id && c.chapter === chapter),
+    [orderedChapters, book.id, chapter]
+  );
+  const prevChapter = currentIdx > 0 ? orderedChapters[currentIdx - 1] : null;
+  const nextChapter =
+    currentIdx >= 0 && currentIdx < orderedChapters.length - 1
+      ? orderedChapters[currentIdx + 1]
+      : null;
+
+  // 1. Fetch Polish Bible chapter text
+  useEffect(() => {
+    let cancelled = false;
+    setPlayerState({ currentTime: 0, duration: 0, isPlaying: false, playbackRate: 1 });
+
+    if (book.isDeuterocanonical || !book.bollsBookNr) {
+      setVerses([]);
+      setBibleError(null);
+      setBibleLoading(false);
+      return;
+    }
+
+    async function loadChapterText() {
+      setBibleLoading(true);
+      setBibleError(null);
+      try {
+        const resp = await fetch(`/api/bible/${translation}/${book.bollsBookNr}/${chapter}`);
+        const data = await resp.json();
+        if (cancelled) return;
+        if (!resp.ok || !Array.isArray(data.verses)) {
+          setVerses([]);
+          setBibleError(data.error || 'Nie udało się załadować tekstu tego rozdziału.');
+        } else {
+          setVerses(data.verses);
+        }
+      } catch {
+        if (!cancelled) {
+          setVerses([]);
+          setBibleError('Błąd połączenia podczas pobierania tekstu biblijnego.');
+        }
+      } finally {
+        if (!cancelled) setBibleLoading(false);
+      }
+    }
+
+    void loadChapterText();
+    return () => {
+      cancelled = true;
+    };
+  }, [book.bollsBookNr, book.isDeuterocanonical, chapter, translation]);
+
+  // 2. Discover exact Langusta na Palmie YouTube episode for this chapter
+  useEffect(() => {
+    let cancelled = false;
+    const key = `${book.id}_${chapter}`;
+    const verifiedId = VERIFIED_READING_VIDEOS[key] || '';
+
+    const fallbackSearchUrl = `https://www.youtube.com/@Langustanapalmie/search?query=${encodeURIComponent(
+      `${book.searchName} ${String(chapter).padStart(2, '0')}`
+    )}`;
+    setYoutubeSearchUrl(fallbackSearchUrl);
+
+    if (verifiedId) {
+      setActiveMedia({
+        videoId: verifiedId,
+        title: `${book.name} || Rozdział ${String(chapter).padStart(2, '0')}`,
+        subtitle: 'Langusta na palmie · Czytamy całe Pismo Święte',
+        kind: 'Lektura rozdziału',
+        searchUrl: fallbackSearchUrl,
+      });
+    } else {
+      setActiveMedia(null);
+    }
+
+    async function discoverVideo() {
+      setVideoLoading(true);
+      try {
+        const qs = new URLSearchParams({
+          bookName: book.searchName,
+          bookAbbr: book.abbr,
+          chapter: String(chapter),
+        });
+        if (verifiedId) qs.set('preferredVideoId', verifiedId);
+
+        const resp = await fetch(`/api/youtube/chapter?${qs.toString()}`);
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (cancelled) return;
+
+        if (data.searchUrl) setYoutubeSearchUrl(data.searchUrl);
+        if (data.primary) {
+          setPrimaryVideo(data.primary);
+          setActiveMedia({
+            videoId: data.primary.videoId,
+            title: data.primary.title,
+            subtitle: `${data.primary.channel}${data.primary.duration ? ` · ${data.primary.duration}` : ''}`,
+            kind: 'Lektura rozdziału',
+            searchUrl: data.searchUrl || fallbackSearchUrl,
+          });
+        } else {
+          setPrimaryVideo(null);
+        }
+        setDiscoveredRelated(Array.isArray(data.related) ? data.related : []);
+      } catch {
+        // graceful fallback to search link
+      } finally {
+        if (!cancelled) setVideoLoading(false);
+      }
+    }
+
+    void discoverVideo();
+    return () => {
+      cancelled = true;
+    };
+  }, [book.id, book.name, book.searchName, chapter]);
+
+  // 3. Automatically load cached transcript or generate full verbatim transcript for EVERY opened video
+  useEffect(() => {
+    const vid = activeMedia?.videoId;
+    if (!vid) {
+      setTranscriptSegments([]);
+      setTranscriptAvailable(false);
+      setTranscriptLoading(false);
+      setTranscriptError(null);
+      setTranscriptSource(null);
+      return;
+    }
+
+    let cancelled = false;
+    setTranscriptError(null);
+    setTranscriptAvailable(false);
+    setTranscriptSegments([]);
+    setTranscriptSource(null);
+    setTranscriptLoading(true);
+
+    async function loadOrGenerateTranscript() {
+      try {
+        // Fast path: memory/disk cache or YouTube native captions
+        const checkResp = await fetch(`/api/youtube/transcript/${vid}`);
+        if (checkResp.ok) {
+          const checkData = await checkResp.json();
+          if (cancelled) return;
+          if (
+            checkData.available &&
+            Array.isArray(checkData.segments) &&
+            checkData.segments.length > 0
+          ) {
+            setTranscriptAvailable(true);
+            setTranscriptSegments(checkData.segments);
+            setTranscriptSource(checkData.source || 'youtube_captions');
+            setTranscriptLoading(false);
+            return;
+          }
+        }
+
+        // Automatic generation without requiring a manual button click
+        const genResp = await fetch(`/api/youtube/transcript/${vid}/generate`, {
+          method: 'POST',
+        });
+        const genData = await genResp.json();
+        if (cancelled) return;
+
+        if (!genResp.ok || !genData.available || !Array.isArray(genData.segments)) {
+          setTranscriptError(
+            genData?.error || 'Nie udało się utworzyć pełnej transkrypcji dla tego nagrania.'
+          );
+          return;
+        }
+        setTranscriptSegments(genData.segments);
+        setTranscriptAvailable(true);
+        setTranscriptSource(genData.source || 'gemini_video');
+      } catch {
+        if (!cancelled) {
+          setTranscriptError(
+            'Błąd połączenia podczas tworzenia transkrypcji. Spróbuj ponownie.'
+          );
+        }
+      } finally {
+        if (!cancelled) setTranscriptLoading(false);
+      }
+    }
+
+    void loadOrGenerateTranscript();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeMedia?.videoId]);
+
+  const handleGenerateTranscript = useCallback(async () => {
+    const vid = activeMedia?.videoId;
+    if (!vid || transcriptLoading) return;
+
+    setTranscriptLoading(true);
+    setTranscriptError(null);
+    try {
+      const resp = await fetch(`/api/youtube/transcript/${vid}/generate`, {
+        method: 'POST',
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.available || !Array.isArray(data.segments)) {
+        setTranscriptError(
+          data?.error || 'Nie udało się utworzyć pełnej transkrypcji dla tego nagrania.'
+        );
+        return;
+      }
+      setTranscriptSegments(data.segments);
+      setTranscriptAvailable(true);
+      setTranscriptSource(data.source || 'gemini_video');
+    } catch {
+      setTranscriptError(
+        'Błąd połączenia podczas tworzenia transkrypcji. Spróbuj ponownie.'
+      );
+    } finally {
+      setTranscriptLoading(false);
+    }
+  }, [activeMedia?.videoId, transcriptLoading]);
+
+  const handlePlayCurated = useCallback(
+    async (index: number) => {
+      const item = curatedSeries[index];
+      if (!item) return;
+
+      const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(item.searchQuery)}`;
+
+      if (item.videoId) {
+        setActiveMedia({
+          videoId: item.videoId,
+          title: item.title,
+          subtitle: `${item.series} · Langusta na palmie`,
+          kind: item.kind,
+          searchUrl,
+        });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+
+      setResolvingCardIdx(index);
+      try {
+        const resp = await fetch(`/api/youtube/search?q=${encodeURIComponent(item.searchQuery)}`);
+        const data = await resp.json();
+        const top = Array.isArray(data.videos) ? data.videos[0] : null;
+        if (top?.videoId) {
+          setActiveMedia({
+            videoId: top.videoId,
+            title: top.title || item.title,
+            subtitle: `${item.series} · ${top.channel || 'Langusta na palmie'}`,
+            kind: item.kind,
+            searchUrl: data.searchUrl || searchUrl,
+          });
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      } finally {
+        setResolvingCardIdx(null);
+      }
+    },
+    [curatedSeries]
+  );
+
+  const handleSeekToSeconds = useCallback((seconds: number) => {
+    playerRef.current?.seekTo(seconds);
+  }, []);
+
+  return (
+    <article className="space-y-8">
+      {/* Reader Header */}
+      <div className="flex flex-wrap items-end justify-between gap-6 pb-6 border-b border-[var(--line)]">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ink-muted)]">
+            <button
+              type="button"
+              onClick={onBackToPlan}
+              className="hover:text-[var(--ink)] transition-colors cursor-pointer"
+            >
+              Plan czytania
+            </button>
+            <span aria-hidden="true">·</span>
+            <span>{sectionMeta ? `${String(sectionMeta.order).padStart(2, '0')}. ${sectionMeta.shortTitle}` : book.name}</span>
+            <span aria-hidden="true">·</span>
+            <span className="tabular-nums">Rozdział {chapter} z {book.chapters}</span>
+          </div>
+
+          <h1 className="font-display text-3xl md:text-4xl font-semibold tracking-tight text-[var(--ink)] text-balance">
+            {book.name} {chapter}
+          </h1>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Quick chapter switcher */}
+          <select
+            aria-label="Wybierz rozdział"
+            value={chapter}
+            onChange={(e) => onSelectChapter(book.id, Number(e.target.value))}
+            className="px-3 py-2 text-xs font-medium border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] rounded-md cursor-pointer tabular-nums"
+          >
+            {Array.from({ length: book.chapters }, (_, i) => i + 1).map((ch) => (
+              <option key={ch} value={ch}>
+                Rozdział {ch}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={() => prevChapter && onSelectChapter(prevChapter.bookId, prevChapter.chapter)}
+            disabled={!prevChapter}
+            aria-label="Poprzedni rozdział"
+            className="p-2 border border-[var(--line)] bg-[var(--surface)] text-[var(--ink-secondary)] hover:text-[var(--ink)] disabled:opacity-35 rounded-md transition-colors cursor-pointer disabled:cursor-not-allowed"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => nextChapter && onSelectChapter(nextChapter.bookId, nextChapter.chapter)}
+            disabled={!nextChapter}
+            aria-label="Następny rozdział"
+            className="p-2 border border-[var(--line)] bg-[var(--surface)] text-[var(--ink-secondary)] hover:text-[var(--ink)] disabled:opacity-35 rounded-md transition-colors cursor-pointer disabled:cursor-not-allowed"
+          >
+            <ArrowRight className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onToggleRead(book.id, chapter)}
+            className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              isRead
+                ? 'bg-[var(--accent)] text-white dark:text-[#11100E] hover:opacity-90'
+                : 'bg-[var(--ink)] text-[var(--surface)] hover:opacity-90'
+            }`}
+          >
+            <Check className="w-4 h-4" />
+            {isRead ? 'Przeczytany' : 'Oznacz jako przeczytany'}
+          </button>
+        </div>
+      </div>
+
+      {/* Main 2-column video + related series layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* Left: Embedded YouTube Player */}
+        <div className="lg:col-span-8 space-y-4">
+          {activeMedia ? (
+            <>
+              <SyncedYouTubePlayer
+                ref={playerRef}
+                videoId={activeMedia.videoId}
+                title={activeMedia.title}
+                onTimeUpdate={setPlayerState}
+              />
+              <div className="flex flex-wrap items-start justify-between gap-4 pt-1">
+                <div className="space-y-1 min-w-0">
+                  <div className="text-xs text-[var(--accent)] font-medium">
+                    {activeMedia.kind}
+                  </div>
+                  <h2 className="font-display text-lg font-medium text-[var(--ink)] leading-snug">
+                    {activeMedia.title}
+                  </h2>
+                  <p className="text-xs text-[var(--ink-muted)]">{activeMedia.subtitle}</p>
+                </div>
+                <div className="flex items-center gap-3 shrink-0">
+                  {primaryVideo && activeMedia.videoId !== primaryVideo.videoId && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveMedia({
+                          videoId: primaryVideo.videoId,
+                          title: primaryVideo.title,
+                          subtitle: `${primaryVideo.channel}${primaryVideo.duration ? ` · ${primaryVideo.duration}` : ''}`,
+                          kind: 'Lektura rozdziału',
+                          searchUrl: youtubeSearchUrl,
+                        })
+                      }
+                      className="text-xs font-medium text-[var(--accent)] hover:underline whitespace-nowrap cursor-pointer"
+                    >
+                      Wróć do lektury rozdziału
+                    </button>
+                  )}
+                  <a
+                    href={`https://www.youtube.com/watch?v=${activeMedia.videoId}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] transition-colors whitespace-nowrap"
+                  >
+                    Otwórz na YouTube
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              </div>
+            </>
+          ) : videoLoading ? (
+            <div className="w-full aspect-video bg-[var(--surface-muted)] border border-[var(--line)] flex flex-col items-center justify-center gap-3 text-[var(--ink-muted)]">
+              <Loader2 className="w-6 h-6 animate-spin" />
+              <span className="text-sm">Wyszukuję nagranie o. Adama Szustaka OP dla {book.name} {chapter}…</span>
+            </div>
+          ) : (
+            <div className="w-full aspect-video bg-[var(--surface-muted)] border border-[var(--line)] flex flex-col items-center justify-center p-8 text-center gap-4">
+              <p className="font-display text-xl text-[var(--ink)]">
+                Odcinek z kanału Langusta na Palmie
+              </p>
+              <p className="text-sm text-[var(--ink-secondary)] max-w-md">
+                Nie udało się automatycznie osadzić odtwarzacza dla tego rozdziału. Otwórz bezpośrednie wyszukiwanie na kanale o. Adama Szustaka OP.
+              </p>
+              <a
+                href={youtubeSearchUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium bg-[var(--ink)] text-[var(--surface)] rounded-md hover:opacity-90 transition-opacity"
+              >
+                Znajdź na YouTube
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
+          )}
+        </div>
+
+        {/* Right: Curated Thematic Series & Additional Related Videos */}
+        <aside className="lg:col-span-4 space-y-6">
+          <div className="space-y-4">
+            <h3 className="font-display text-lg font-semibold text-[var(--ink)] pb-2 border-b border-[var(--line)]">
+              Powiązane serie i komentarze
+            </h3>
+            <p className="text-xs text-[var(--ink-muted)] leading-relaxed">
+              Wyłącznie nagrania odnoszące się bezpośrednio do fragmentu{' '}
+              <span className="text-[var(--ink)] font-medium">{book.abbr} {chapter}</span>.
+            </p>
+
+            {curatedSeries.length > 0 ? (
+              <div className="divide-y divide-[var(--line)] border-y border-[var(--line)]">
+                {curatedSeries.map((item, idx) => {
+                  const isSelected = Boolean(item.videoId && activeMedia?.videoId === item.videoId);
+                  return (
+                    <button
+                      key={`${item.title}-${idx}`}
+                      type="button"
+                      onClick={() => void handlePlayCurated(idx)}
+                      className={`w-full text-left py-4 px-2 transition-colors flex items-start justify-between gap-3 cursor-pointer ${
+                        isSelected ? 'bg-[var(--accent-soft)]' : 'hover:bg-[var(--surface-muted)]/60'
+                      }`}
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
+                          <span>{item.kind}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="truncate">{item.series}</span>
+                        </div>
+                        <div className="text-sm font-medium text-[var(--ink)] leading-snug">
+                          {item.title}
+                        </div>
+                        <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+                          {item.description}
+                        </p>
+                      </div>
+                      <span className="mt-1 shrink-0 text-[var(--accent)]">
+                        {resolvingCardIdx === idx ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Play className="w-4 h-4" />
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : discoveredRelated.length === 0 ? (
+              <div className="border-y border-[var(--line)] py-4 text-xs text-[var(--ink-muted)] leading-relaxed">
+                Brak dodatkowych nagrań odnoszących się bezpośrednio do tego rozdziału.
+              </div>
+            ) : null}
+          </div>
+
+          {/* Additional live-discovered videos from Langusta na Palmie */}
+          {discoveredRelated.length > 0 && (
+            <div className="space-y-3">
+              <h4 className="text-xs font-semibold text-[var(--ink-secondary)]">
+                Inne nagrania z kanału dla tego fragmentu
+              </h4>
+              <div className="space-y-2">
+                {discoveredRelated.map((vid) => {
+                  const isActive = activeMedia?.videoId === vid.videoId;
+                  return (
+                    <button
+                      key={vid.videoId}
+                      type="button"
+                      onClick={() => {
+                        setActiveMedia({
+                          videoId: vid.videoId,
+                          title: vid.title,
+                          subtitle: `${vid.channel}${vid.duration ? ` · ${vid.duration}` : ''}`,
+                          kind: 'Nagranie powiązane',
+                          searchUrl: youtubeSearchUrl,
+                        });
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className={`w-full flex items-center gap-3 p-2 text-left border transition-colors cursor-pointer ${
+                        isActive
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                          : 'border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--surface-muted)]/60'
+                      }`}
+                    >
+                      <img
+                        src={vid.thumbnail}
+                        alt={vid.title}
+                        referrerPolicy="no-referrer"
+                        className="w-20 aspect-video object-cover shrink-0 bg-[var(--surface-muted)]"
+                      />
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="text-xs font-medium text-[var(--ink)] line-clamp-2 leading-snug">
+                          {vid.title}
+                        </div>
+                        <div className="text-[11px] text-[var(--ink-muted)] tabular-nums truncate">
+                          {vid.channel}{vid.duration ? ` · ${vid.duration}` : ''}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </aside>
+      </div>
+
+      {/* Synced Verbatim Transcript & Karaoke Bible Text */}
+      <KaraokeBibleText
+        verses={verses}
+        isLoading={bibleLoading}
+        error={bibleError}
+        isDeuterocanonical={book.isDeuterocanonical}
+        bookName={book.name}
+        chapter={chapter}
+        translation={translation}
+        onTranslationChange={onTranslationChange}
+        playerState={playerState}
+        activeVideoId={activeMedia?.videoId || null}
+        transcriptSegments={transcriptSegments}
+        transcriptAvailable={transcriptAvailable}
+        transcriptLoading={transcriptLoading}
+        transcriptError={transcriptError}
+        transcriptSource={transcriptSource}
+        onGenerateTranscript={() => void handleGenerateTranscript()}
+        onSeekToSeconds={handleSeekToSeconds}
+      />
+    </article>
+  );
+}

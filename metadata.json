@@ -1,0 +1,6 @@
+{
+  "name": "Słowo i Langusta — Plan Czytania Biblii",
+  "description": "Czteroletni i roczny plan czytania Pisma Świętego na cztery tory równoległe z nagraniami o. Adama Szustaka OP (Langusta na Palmie), powiązanymi seriami rekolekcyjnymi, tekstem Biblii z podświetlaniem litera po literze oraz trwałą synchronizacją postępu w chmurze.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
