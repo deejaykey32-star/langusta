@@ -9,6 +9,7 @@ import {
 } from './data/readingPlans';
 import { StagesView, TodayView, TracksView } from './components/PlanViews';
 import { ChapterReader } from './components/ChapterReader';
+import { TranscriptSyncButton } from './components/TranscriptSyncButton';
 
 type AppView = 'today' | 'stages' | 'tracks' | 'reader';
 
@@ -92,8 +93,9 @@ export default function App() {
             ))}
           </nav>
 
-          {/* Zone 3: Theme switch + D1 cloud sync action */}
+          {/* Zone 3: Theme switch + Transcript D1 sync + Cloud D1 sync */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <TranscriptSyncButton />
             <button
               type="button"
               onClick={store.toggleTheme}

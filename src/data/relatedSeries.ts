@@ -22,6 +22,28 @@ export const VERIFIED_READING_VIDEOS: Record<string, string> = {
   'mt_11': '9V9Zrm_WZlg',
 };
 
+const EXTRA_CURATED_VIDEO_IDS = [
+  'JSc2QTYUB4o',
+  'xAnvEhC872s',
+  'r-2Jhl4c22Q',
+  'PzTOc1CkhLk',
+  'pdd0HlZxcmc',
+  'rzSJwqXdle0',
+  'y0tN76sA9sw',
+  'H_1QxrD2Tlo',
+  'z0EzOVrbXmU',
+  'vN9L39LfSz4',
+  'wKseFN3bJWM',
+];
+
+/**
+ * Complete deduplicated list of all tracked YouTube video IDs across all 73 Bible books
+ * and curated Langusta na Palmie series (Pachnidła, Straszne rekolekcje, Mleko i miód, etc.).
+ */
+export const ALL_TRACKED_VIDEO_IDS: string[] = Array.from(
+  new Set([...Object.values(VERIFIED_READING_VIDEOS), ...EXTRA_CURATED_VIDEO_IDS])
+);
+
 /**
  * Exact episode mapping of "Straszne rekolekcje" (sezon 1 — Apokalipsa św. Jana)
  * to specific chapters of the Book of Revelation (Ap 1–22).
