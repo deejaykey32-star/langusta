@@ -1,5 +1,15 @@
 import { Env, jsonResponse } from '../_types';
-import { VIDEO_ID_REGEX } from '../youtube/_shared';
+import {
+  scoreSeriesCandidate,
+  searchYouTubeRaw,
+  VIDEO_ID_REGEX,
+} from '../youtube/_shared';
+
+interface SyncItem {
+  key: string;
+  videoId?: string;
+  searchQuery?: string;
+}
 
 function decodeXmlEntities(str: string): string {
   return str
@@ -49,7 +59,9 @@ function parseCompactCaptionsXml(xml: string): Array<{ s: number; e: number; t: 
 
 async function fetchOneTranscript(
   videoId: string
-): Promise<{ status: 'ok'; payload: string; language: string } | { status: 'rate_limited' } | { status: 'missing' }> {
+): Promise<
+  { status: 'ok'; payload: string; language: string } | { status: 'rate_limited' } | { status: 'missing' }
+> {
   try {
     const watchRes = await fetch(`https://www.youtube.com/watch?v=${videoId}&hl=pl`, {
       headers: {
@@ -136,21 +148,61 @@ async function fetchOneTranscript(
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   try {
-    const body = (await request.json()) as { videoIds?: unknown };
-    const rawIds = Array.isArray(body.videoIds) ? body.videoIds : [];
-    const videoIds = rawIds
-      .filter((id): id is string => typeof id === 'string' && VIDEO_ID_REGEX.test(id))
-      .slice(0, 5); // max 5 per request -> <= 15 subrequests (safe for Workers free tier)
+    const body = (await request.json()) as { items?: unknown };
+    const rawItems = Array.isArray(body.items) ? (body.items as SyncItem[]) : [];
+    const items = rawItems
+      .filter((it) => it && typeof it.key === 'string' && it.key.length > 0)
+      .slice(0, 4); // max 4 items per request -> safe for Workers free tier subrequest limit
 
-    if (videoIds.length === 0) {
-      return jsonResponse({ saved: [], skipped: [], rateLimited: false, retryAfterSeconds: 0 });
+    if (items.length === 0) {
+      return jsonResponse({
+        saved: [],
+        resolved: {},
+        skipped: [],
+        rateLimited: false,
+        retryAfterSeconds: 0,
+      });
     }
 
     const saved: string[] = [];
+    const resolved: Record<string, string> = {};
     const skipped: string[] = [];
     let rateLimited = false;
 
-    for (const vid of videoIds) {
+    for (const item of items) {
+      let vid = item.videoId && VIDEO_ID_REGEX.test(item.videoId) ? item.videoId : '';
+
+      // If no videoId yet, discover on YouTube using searchQuery
+      if (!vid && item.searchQuery) {
+        const candidates = await searchYouTubeRaw(item.searchQuery);
+        const best = candidates
+          .map((v) => ({ ...v, score: scoreSeriesCandidate(v, item.searchQuery!) }))
+          .sort((a, b) => b.score - a.score)[0];
+        if (best && VIDEO_ID_REGEX.test(best.videoId)) {
+          vid = best.videoId;
+          resolved[item.key] = vid;
+          await env.DB.prepare(
+            `INSERT OR REPLACE INTO resolved_videos (item_key, video_id, updated_at) VALUES (?, ?, datetime('now'))`
+          )
+            .bind(item.key, vid)
+            .run();
+        }
+      }
+
+      if (!vid) {
+        skipped.push(item.key);
+        continue;
+      }
+
+      // Check if transcript is already in D1
+      const existing = await env.DB.prepare('SELECT 1 FROM transcripts WHERE video_id = ?')
+        .bind(vid)
+        .first();
+      if (existing) {
+        saved.push(vid);
+        continue;
+      }
+
       const result = await fetchOneTranscript(vid);
       if (result.status === 'ok') {
         await env.DB.prepare(
@@ -163,20 +215,21 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
         rateLimited = true;
         break;
       } else {
-        skipped.push(vid);
+        skipped.push(item.key);
       }
     }
 
     return jsonResponse({
       saved,
+      resolved,
       skipped,
       rateLimited,
-      retryAfterSeconds: rateLimited ? 300 : 0, // 5-minute IP cooldown countdown
+      retryAfterSeconds: rateLimited ? 300 : 0,
     });
   } catch (err) {
     console.error('POST /api/transcripts/sync-batch error:', err);
     return jsonResponse(
-      { saved: [], skipped: [], rateLimited: true, retryAfterSeconds: 180 },
+      { saved: [], resolved: {}, skipped: [], rateLimited: true, retryAfterSeconds: 180 },
       500
     );
   }

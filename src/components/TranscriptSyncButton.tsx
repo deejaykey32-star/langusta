@@ -1,8 +1,48 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Clock, DownloadCloud, Loader2, Pause, Play, X } from 'lucide-react';
-import { ALL_TRACKED_VIDEO_IDS } from '../data/relatedSeries';
+import { BIBLE_BOOKS } from '../data/bibleBooks';
+import { getCuratedRelatedVideos, VERIFIED_READING_VIDEOS } from '../data/relatedSeries';
 
 const COOLDOWN_STORAGE_KEY = 'langusta-transcript-cooldown-until';
+
+interface TrackedSyncItem {
+  key: string;
+  videoId?: string;
+  searchQuery?: string;
+}
+
+function buildAllTrackedItems(): TrackedSyncItem[] {
+  const items: TrackedSyncItem[] = [];
+  const seenSeriesQueries = new Set<string>();
+
+  for (const book of BIBLE_BOOKS) {
+    for (let ch = 1; ch <= book.chapters; ch++) {
+      const chapterKey = `${book.id}_${ch}`;
+      const padded = String(ch).padStart(2, '0');
+      items.push({
+        key: chapterKey,
+        videoId: VERIFIED_READING_VIDEOS[chapterKey],
+        searchQuery: `Langusta na Palmie ${book.searchName} Rozdział ${padded}`,
+      });
+
+      const curated = getCuratedRelatedVideos(book.id, book.name, ch);
+      for (const link of curated) {
+        const dedupeKey = link.videoId || link.searchQuery;
+        if (seenSeriesQueries.has(dedupeKey)) continue;
+        seenSeriesQueries.add(dedupeKey);
+        items.push({
+          key: `series:${dedupeKey}`,
+          videoId: link.videoId,
+          searchQuery: link.searchQuery,
+        });
+      }
+    }
+  }
+
+  return items;
+}
+
+const ALL_SYNC_ITEMS = buildAllTrackedItems();
 
 function formatCountdown(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
@@ -13,8 +53,9 @@ function formatCountdown(seconds: number): string {
 
 export function TranscriptSyncButton() {
   const [statusLoaded, setStatusLoaded] = useState(false);
-  const [cachedSet, setCachedSet] = useState<Set<string>>(() => new Set());
-  const [skippedSet, setSkippedSet] = useState<Set<string>>(() => new Set());
+  const [cachedVideoIds, setCachedVideoIds] = useState<Set<string>>(() => new Set());
+  const [resolvedMap, setResolvedMap] = useState<Record<string, string>>({});
+  const [skippedKeys, setSkippedKeys] = useState<Set<string>>(() => new Set());
   const [modalOpen, setModalOpen] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -31,26 +72,34 @@ export function TranscriptSyncButton() {
   const runningRef = useRef(false);
   runningRef.current = isRunning;
 
-  const totalCount = ALL_TRACKED_VIDEO_IDS.length;
+  const totalCount = ALL_SYNC_ITEMS.length;
 
-  const missingIds = useMemo(
-    () => ALL_TRACKED_VIDEO_IDS.filter((id) => !cachedSet.has(id) && !skippedSet.has(id)),
-    [cachedSet, skippedSet]
-  );
+  const missingItems = useMemo(() => {
+    return ALL_SYNC_ITEMS.filter((item) => {
+      if (skippedKeys.has(item.key)) return false;
+      const vid = item.videoId || resolvedMap[item.key];
+      if (vid && cachedVideoIds.has(vid)) return false;
+      return true;
+    });
+  }, [cachedVideoIds, resolvedMap, skippedKeys]);
 
-  const completedCount = totalCount - missingIds.length;
+  const completedCount = totalCount - missingItems.length;
   const percent = totalCount > 0 ? Math.min(100, Math.round((completedCount / totalCount) * 100)) : 100;
-
   const cooldownRemainingSec = cooldownUntil > nowMs ? Math.ceil((cooldownUntil - nowMs) / 1000) : 0;
 
-  // Load current D1 transcript status on mount
   const fetchStatus = useCallback(async () => {
     try {
       const res = await fetch('/api/transcripts/status');
       if (!res.ok) return;
-      const data = (await res.json()) as { cachedIds?: string[] };
+      const data = (await res.json()) as {
+        cachedIds?: string[];
+        resolvedMap?: Record<string, string>;
+      };
       if (Array.isArray(data.cachedIds)) {
-        setCachedSet(new Set(data.cachedIds));
+        setCachedVideoIds(new Set(data.cachedIds));
+      }
+      if (data.resolvedMap && typeof data.resolvedMap === 'object') {
+        setResolvedMap(data.resolvedMap);
       }
       setStatusLoaded(true);
     } catch {
@@ -62,7 +111,6 @@ export function TranscriptSyncButton() {
     void fetchStatus();
   }, [fetchStatus]);
 
-  // 1-second tick for cooldown countdown
   useEffect(() => {
     if (cooldownUntil <= Date.now()) return;
     const timer = setInterval(() => {
@@ -80,10 +128,9 @@ export function TranscriptSyncButton() {
     return () => clearInterval(timer);
   }, [cooldownUntil]);
 
-  // Batch sync loop while running and not in cooldown
   useEffect(() => {
     if (!isRunning) return;
-    if (missingIds.length === 0) {
+    if (missingItems.length === 0) {
       setIsRunning(false);
       setModalOpen(false);
       return;
@@ -93,34 +140,41 @@ export function TranscriptSyncButton() {
     let cancelled = false;
 
     async function runNextBatch() {
-      const batch = missingIds.slice(0, 5);
+      const batch = missingItems.slice(0, 4).map((it) => ({
+        key: it.key,
+        videoId: it.videoId || resolvedMap[it.key],
+        searchQuery: it.searchQuery,
+      }));
       setStatusMessage(`Pobieranie paczki ${batch.length} transkrypcji do Cloudflare D1…`);
       try {
         const res = await fetch('/api/transcripts/sync-batch', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ videoIds: batch }),
+          body: JSON.stringify({ items: batch }),
         });
         const data = (await res.json()) as {
           saved?: string[];
+          resolved?: Record<string, string>;
           skipped?: string[];
           rateLimited?: boolean;
           retryAfterSeconds?: number;
         };
         if (cancelled) return;
 
+        if (data.resolved && Object.keys(data.resolved).length > 0) {
+          setResolvedMap((prev) => ({ ...prev, ...data.resolved }));
+        }
         if (Array.isArray(data.saved) && data.saved.length > 0) {
-          setCachedSet((prev) => {
+          setCachedVideoIds((prev) => {
             const next = new Set(prev);
             for (const id of data.saved!) next.add(id);
             return next;
           });
         }
-
         if (Array.isArray(data.skipped) && data.skipped.length > 0) {
-          setSkippedSet((prev) => {
+          setSkippedKeys((prev) => {
             const next = new Set(prev);
-            for (const id of data.skipped!) next.add(id);
+            for (const k of data.skipped!) next.add(k);
             return next;
           });
         }
@@ -161,10 +215,10 @@ export function TranscriptSyncButton() {
       cancelled = true;
       clearTimeout(handle);
     };
-  }, [isRunning, missingIds, cooldownRemainingSec]);
+  }, [isRunning, missingItems, resolvedMap, cooldownRemainingSec]);
 
-  // Auto-hide completely once all transcripts are downloaded!
-  if (!statusLoaded || missingIds.length === 0) {
+  // Auto-hide completely once all chapters & extra series videos are synced to D1
+  if (!statusLoaded || missingItems.length === 0) {
     return null;
   }
 
@@ -173,7 +227,7 @@ export function TranscriptSyncButton() {
       <button
         type="button"
         onClick={() => setModalOpen(true)}
-        title={`Synchronizacja transkrypcji do D1: ${completedCount} / ${totalCount}`}
+        title={`Synchronizacja wszystkich transkrypcji do D1: ${completedCount} / ${totalCount}`}
         className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)] hover:opacity-90 rounded-md transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
       >
         {cooldownRemainingSec > 0 ? (
@@ -224,12 +278,11 @@ export function TranscriptSyncButton() {
             </div>
 
             <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
-              Pobiera pełne polskie transkrypcje wszystkich rozdziałów Biblii oraz powiązanych
-              serii o. Adama Szustaka do bazy Cloudflare D1. Po pobraniu wszystkich transkrypcji ten
-              przycisk zniknie automatycznie.
+              Pobiera pełny komplet polskich transkrypcji dla wszystkich 1 326 rozdziałów Biblii
+              oraz wszystkich dodatkowych serii (m.in. Pachnidła, Straszne rekolekcje, Mleko i
+              miód, CNN) do bazy Cloudflare D1. Po ukończeniu przycisk zniknie automatycznie.
             </p>
 
-            {/* Progress bar */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs font-medium text-[var(--ink)]">
                 <span>
@@ -244,11 +297,10 @@ export function TranscriptSyncButton() {
                 />
               </div>
               <div className="text-[11px] text-[var(--ink-muted)]">
-                Pozostało do pobrania: {missingIds.length} filmów
+                Pozostało do pobrania: {missingItems.length} filmów
               </div>
             </div>
 
-            {/* Cooldown countdown box */}
             {cooldownRemainingSec > 0 && (
               <div className="rounded-md border border-[var(--accent)] bg-[var(--accent-soft)] p-3.5 space-y-1">
                 <div className="flex items-center justify-between">
