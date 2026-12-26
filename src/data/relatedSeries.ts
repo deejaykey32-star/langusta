@@ -1,3 +1,5 @@
+import verifiedChaptersJson from './verifiedChapters.json';
+
 export interface CuratedVideoLink {
   title: string;
   series: string;
@@ -8,10 +10,12 @@ export interface CuratedVideoLink {
 }
 
 /**
- * Verified YouTube video IDs discovered from Langusta na Palmie search results,
- * plus exact series mappings for retreats, conferences, podcasts, and Sunday readings.
+ * Verified YouTube video IDs discovered from Langusta na Palmie search results
+ * across all 73 books of the Bible (1,207+ chapters), plus exact series mappings
+ * for retreats, conferences, podcasts, and Sunday readings.
  */
 export const VERIFIED_READING_VIDEOS: Record<string, string> = {
+  ...(verifiedChaptersJson as Record<string, string>),
   'mt_1': '7eDzVHij8cE',
   'mt_2': 'dvBHz0_8xYg',
   'mt_5': 'sglfTQDBa5A',
