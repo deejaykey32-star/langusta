@@ -236,7 +236,28 @@ export function ChapterReader({
 
     async function loadOrGenerateTranscript() {
       try {
-        // Fast path: memory/disk cache or YouTube native captions
+        // 1. Instant static pre-bundled transcript from /transcripts/<videoId>.json
+        const staticResp = await fetch(`/transcripts/${vid}.json`);
+        if (staticResp.ok) {
+          const ct = staticResp.headers.get('content-type') || '';
+          if (ct.includes('application/json')) {
+            const staticData = await staticResp.json();
+            if (cancelled) return;
+            if (
+              staticData.available &&
+              Array.isArray(staticData.segments) &&
+              staticData.segments.length > 0
+            ) {
+              setTranscriptAvailable(true);
+              setTranscriptSegments(staticData.segments);
+              setTranscriptSource(staticData.source || 'youtube_captions');
+              setTranscriptLoading(false);
+              return;
+            }
+          }
+        }
+
+        // 2. Cloudflare D1 cache + automatic Polish YouTube captions
         const checkResp = await fetch(`/api/youtube/transcript/${vid}`);
         if (checkResp.ok) {
           const checkData = await checkResp.json();
@@ -254,26 +275,15 @@ export function ChapterReader({
           }
         }
 
-        // Automatic generation without requiring a manual button click
-        const genResp = await fetch(`/api/youtube/transcript/${vid}/generate`, {
-          method: 'POST',
-        });
-        const genData = await genResp.json();
-        if (cancelled) return;
-
-        if (!genResp.ok || !genData.available || !Array.isArray(genData.segments)) {
+        if (!cancelled) {
           setTranscriptError(
-            genData?.error || 'Nie udało się utworzyć pełnej transkrypcji dla tego nagrania.'
+            'To nagranie nie udostępnia jeszcze napisów na YouTube.'
           );
-          return;
         }
-        setTranscriptSegments(genData.segments);
-        setTranscriptAvailable(true);
-        setTranscriptSource(genData.source || 'gemini_video');
       } catch {
         if (!cancelled) {
           setTranscriptError(
-            'Błąd połączenia podczas tworzenia transkrypcji. Spróbuj ponownie.'
+            'Nie udało się pobrać transkrypcji dla tego nagrania.'
           );
         }
       } finally {
