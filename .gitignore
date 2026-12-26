@@ -2,6 +2,7 @@ node_modules/
 build/
 dist/
 .wrangler/
+.crawl-cache/
 coverage/
 .DS_Store
 *.log

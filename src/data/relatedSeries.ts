@@ -269,15 +269,59 @@ export function getCuratedRelatedVideos(
     });
   }
 
-  // 3. Pieśń nad Pieśniami -> Pachnidła
+  // 3. Pieśń nad Pieśniami -> Pachnidła (cała seria konferencji) + Ballady i romanse
   if (bookId === 'pnp') {
+    const pachnidlaEpisodes: Record<number, { title: string; desc: string; videoId?: string; q: string }> = {
+      1: {
+        title: 'Pachnidła S01E01 — O Pieśni nad Pieśniami (Wprowadzenie)',
+        desc: 'Wprowadzenie do miłosnej poezji biblijnej, pragnienia i teologii relacji.',
+        videoId: 'z0EzOVrbXmU',
+        q: 'Langusta na Palmie Pachnidła S01E01 Pieśń nad pieśniami',
+      },
+      2: {
+        title: 'Pachnidła S01E02 — Wiosna miłości i szukanie Oblubieńca',
+        desc: 'O zakochaniu, zachwycie i budowaniu bliskości na wzór Pnp 2.',
+        q: 'Langusta na Palmie Pachnidła S01E02',
+      },
+      3: {
+        title: 'Pachnidła S01E03 — Nocne szukanie i wierność',
+        desc: 'Kiedy w relacji przychodzi noc i próba wytrwałości (Pnp 3).',
+        q: 'Langusta na Palmie Pachnidła S01E03',
+      },
+      4: {
+        title: 'Pachnidła S01E04 — Piękno Oblubienicy i zachwyt',
+        desc: 'O języku miłości, czułości i budowaniu poczucia wartości (Pnp 4).',
+        q: 'Langusta na Palmie Pachnidła S01E04',
+      },
+      5: {
+        title: 'Pachnidła S01E05 — Kryzys, pukanie do drzwi i tęsknota',
+        desc: 'Jak przechodzić przez kryzysy i nieporozumienia w miłości (Pnp 5).',
+        q: 'Langusta na Palmie Pachnidła S01E05',
+      },
+      6: {
+        title: 'Pachnidła S01E06 — Powrót do ogrodu i jedność',
+        desc: 'O pojednaniu, wyłączności i dojrzewaniu uczuć (Pnp 6).',
+        q: 'Langusta na Palmie Pachnidła S01E06',
+      },
+      7: {
+        title: 'Pachnidła S01E07 — Cielesność, taniec i dar z siebie',
+        desc: 'Biblijna teologia ciała i radość ze wspólnego życia (Pnp 7).',
+        q: 'Langusta na Palmie Pachnidła S01E07',
+      },
+      8: {
+        title: 'Pachnidła S01E08 — Miłość potężna jak śmierć',
+        desc: 'Finał Pieśni nad Pieśniami: pieczęć na sercu i miłość, której wody nie ugaszą (Pnp 8).',
+        q: 'Langusta na Palmie Pachnidła S01E08',
+      },
+    };
+    const ep = pachnidlaEpisodes[chapter] || pachnidlaEpisodes[1];
     results.push({
-      title: 'Pachnidła S01E01 — O Pieśni nad Pieśniami',
+      title: ep.title,
       series: 'Pachnidła',
       kind: 'Konferencja',
-      description: 'Wprowadzenie do miłosnej poezji biblijnej i teologii relacji.',
-      videoId: 'z0EzOVrbXmU',
-      searchQuery: 'Langusta na Palmie Pachnidła Pieśń nad pieśniami',
+      description: ep.desc,
+      videoId: ep.videoId,
+      searchQuery: ep.q,
     });
     results.push({
       title: 'Ballady i romanse — Pory roku miłości',
@@ -311,7 +355,7 @@ export function getCuratedRelatedVideos(
     }
   }
 
-  // 5. Księga Rodzaju (tylko pierwsze rozdziały o stworzeniu / relacjach)
+  // 5. Księga Rodzaju (stworzenie, relacje, patriarchowie)
   if (bookId === 'rdz' && chapter <= 3) {
     results.push({
       title: 'Pachnidła — stworzenie kobiety i mężczyzny',
@@ -330,6 +374,105 @@ export function getCuratedRelatedVideos(
       kind: 'Rekolekcje',
       description: 'Rozważania o pokusach i duchowych zmaganiach inspirowanych symboliką bestii.',
       searchQuery: 'Langusta na Palmie Bestiariusz',
+    });
+  }
+
+  // 7. Księga Rut -> Kobiety w Biblii / historia wierności
+  if (bookId === 'rt') {
+    results.push({
+      title: `Księga Rut — historia wierności i Opatrzności (Rt ${chapter})`,
+      series: 'Kobiety w Biblii / Konferencje',
+      kind: 'Konferencja',
+      description: 'Rozważanie o. Adama Szustaka o Rut, Noemi i Bożym prowadzeniu w codzienności.',
+      searchQuery: `Langusta na Palmie Księga Rut ${chapter}`,
+    });
+  }
+
+  // 8. Księga Tobiasza -> Akrobatyka małżeńska / Tobiasz i Sara
+  if (bookId === 'tb') {
+    results.push({
+      title: `Tobiasz i Sara — modlitwa o dobre małżeństwo (Tb ${chapter})`,
+      series: 'Akrobatyka małżeńska',
+      kind: 'Konferencja',
+      description: 'O uzdrowieniu relacji, walce duchowej i miłości na wzór Księgi Tobiasza.',
+      searchQuery: 'Langusta na Palmie Tobiasz Sara małżeństwo',
+    });
+  }
+
+  // 9. Księga Estery -> Odwaga i powołanie
+  if (bookId === 'est') {
+    results.push({
+      title: `Księga Estery — na taką chwilę jak ta (Est ${chapter})`,
+      series: 'Kobiety w Biblii / Rekolekcje',
+      kind: 'Rekolekcje',
+      description: 'O odwadze, zaufaniu Bogu i odkrywaniu swojego powołania.',
+      searchQuery: 'Langusta na Palmie Estera',
+    });
+  }
+
+  // 10. Księga Jonasza -> Projekt Jonasz
+  if (bookId === 'jon') {
+    results.push({
+      title: `Projekt Jonasz — ucieczka przed powołaniem i miłosierdzie (Jon ${chapter})`,
+      series: 'Projekt Jonasz',
+      kind: 'Rekolekcje',
+      description: 'Komentarz do historii proroka Jonasza, Niniwy i Bożej cierpliwości.',
+      searchQuery: `Langusta na Palmie Jonasz ${chapter}`,
+    });
+  }
+
+  // 11. Księga Hioba -> Sens cierpienia
+  if (bookId === 'hi') {
+    results.push({
+      title: `Księga Hioba — jak rozmawiać z Bogiem w cierpieniu (Hi ${chapter})`,
+      series: 'Konferencje biblijne',
+      kind: 'Konferencja',
+      description: 'O szczerości przed Bogiem, pytaniu o sens bólu i wierności Hioba.',
+      searchQuery: 'Langusta na Palmie Hiob cierpienie',
+    });
+  }
+
+  // 12. Księga Koheleta -> Marność i mądrość życia
+  if (bookId === 'koh') {
+    results.push({
+      title: `Kohelet — o czasie, przemijaniu i prawdziwej radości (Koh ${chapter})`,
+      series: 'Plaster miodu',
+      kind: 'Podcast',
+      description: 'Refleksje nad Księgą Koheleta o tym, co w życiu naprawdę ma wartość.',
+      searchQuery: 'Langusta na Palmie Kohelet',
+    });
+  }
+
+  // 13. 1 i 2 Księga Samuela -> Dawid / Wilki dwa
+  if (bookId === '1sm' || bookId === '2sm') {
+    results.push({
+      title: `Historia Dawida — walka z Goliatem i serce króla (${bookName} ${chapter})`,
+      series: 'Wilki dwa / Konferencje',
+      kind: 'Konferencja',
+      description: 'O męstwie, upadkach i pokucie króla Dawida na kanale Langusta na Palmie.',
+      searchQuery: 'Langusta na Palmie Dawid Goliat',
+    });
+  }
+
+  // 14. 1 List do Koryntian (rozdział 13 -> Hymn o miłości)
+  if (bookId === '1kor' && chapter === 13) {
+    results.push({
+      title: 'Hymn o miłości (1 Kor 13) — miłość cierpliwa jest, łaskawa jest',
+      series: 'Pachnidła / Konferencje o miłości',
+      kind: 'Konferencja',
+      description: 'Szczegółowy komentarz o. Adama Szustaka do Hymnu o miłości św. Pawła.',
+      searchQuery: 'Langusta na Palmie Hymn o miłości 1 Kor 13',
+    });
+  }
+
+  // 15. Ewangelie -> CNN (Co Na Niedzielę)
+  if (bookId === 'mt' || bookId === 'mk' || bookId === 'lk' || bookId === 'j') {
+    results.push({
+      title: `CNN (Co Na Niedzielę) — komentarz do ${bookName} ${chapter}`,
+      series: 'CNN — Co Na Niedzielę',
+      kind: 'Komentarz niedzielny',
+      description: 'Niedzielne rozważania Ewangelii o. Adama Szustaka OP.',
+      searchQuery: `Langusta na Palmie CNN ${bookName} ${chapter}`,
     });
   }
 

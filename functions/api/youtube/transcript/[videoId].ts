@@ -164,6 +164,33 @@ export const onRequestGet: PagesFunction<Env> = async ({ params, env }) => {
       .first<{ payload_json: string }>();
 
     if (cached?.payload_json) {
+      const parsed = JSON.parse(cached.payload_json) as {
+        available?: boolean;
+        source?: string;
+        language?: string;
+        segments?: TranscriptSegment[];
+        compactSegments?: Array<{ s: number; e: number; t: string }>;
+      };
+      if (Array.isArray(parsed.compactSegments) && parsed.compactSegments.length > 0) {
+        const expanded = {
+          available: true,
+          source: parsed.source || 'youtube_captions',
+          language: parsed.language || 'pl',
+          segments: parsed.compactSegments.map((c) => ({
+            start: c.s,
+            end: c.e,
+            text: c.t,
+            words: buildWords(c.t, c.s, c.e),
+          })),
+        };
+        return new Response(JSON.stringify(expanded), {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'public, max-age=86400',
+          },
+        });
+      }
       return new Response(cached.payload_json, {
         status: 200,
         headers: {
