@@ -147,10 +147,49 @@ export function scoreChapterCandidate(
   return score;
 }
 
-export function scoreSeriesCandidate(v: YouTubeVideoDto, query: string): number {
+const SERIES_KEYWORDS = [
+  'cnn',
+  'pachnidla',
+  'straszne rekolekcje',
+  'plaster miodu',
+  'mleko i miod',
+  'bestiariusz',
+  'ballady',
+  'wilki dwa',
+  'akrobatyka',
+  'projekt jonasz',
+];
+
+export function scoreSeriesCandidate(
+  v: YouTubeVideoDto,
+  query: string,
+  opts?: { excludeChapterReadings?: boolean }
+): number {
   const titleNorm = normalizePolish(v.title);
   const channelNorm = normalizePolish(v.channel);
-  const tokens = normalizePolish(query)
+  const queryNorm = normalizePolish(query);
+
+  if (!channelNorm.includes('langusta na palmie') && !channelNorm.includes('szustak')) {
+    return -1000;
+  }
+
+  if (
+    opts?.excludeChapterReadings &&
+    /\|\|\s*(?:rozdzial|rozdz\.?|psalm)\s*0*\d+/.test(titleNorm)
+  ) {
+    return -1000;
+  }
+
+  // If the query targets a known @Langustanapalmie series, require that series keyword in title
+  for (const kw of SERIES_KEYWORDS) {
+    const matched = kw === 'cnn' ? /\bcnn\b/.test(queryNorm) : queryNorm.includes(kw);
+    if (matched) {
+      const inTitle = kw === 'cnn' ? /\bcnn\b/.test(titleNorm) : titleNorm.includes(kw);
+      if (!inTitle) return -1000;
+    }
+  }
+
+  const tokens = queryNorm
     .split(/\s+/)
     .filter((t) => t.length > 2 && t !== 'langusta' && t !== 'palmie' && t !== 'na');
   let score = 0;
@@ -173,16 +212,27 @@ export function isStrictlyRelatedToChapter(
   if (!channelNorm.includes('langusta na palmie') && !channelNorm.includes('szustak')) return false;
   const titleNorm = normalizePolish(v.title);
 
-  // Reject any explicit chapter reading video belonging to a DIFFERENT chapter number
-  const otherRozdzial = titleNorm.match(/(?:rozdzial|rozdz\.?)\s*0*(\d+)\b/);
-  if (otherRozdzial && Number.parseInt(otherRozdzial[1], 10) !== chapter) {
+  // Exclude regular "|| Rozdział XX" chapter readings of other books/chapters
+  if (/\|\|\s*(?:rozdzial|rozdz\.?)\s*0*\d+/.test(titleNorm)) {
     return false;
   }
 
   const bookNorm = normalizePolish(bookName);
+
+  // Allow PLASTER MIODU episodes matching the exact Psalm number
   if (bookNorm.includes('psalm')) {
+    if (titleNorm.includes('plaster miodu')) {
+      const psMatch = titleNorm.match(/psalm\s*0*(\d+)\b/);
+      return Boolean(psMatch && Number.parseInt(psMatch[1], 10) === chapter);
+    }
     const otherPs = titleNorm.match(/(?:psalm|ps\.?)\s*0*(\d+)\b/);
     if (otherPs && Number.parseInt(otherPs[1], 10) !== chapter) return false;
+  }
+
+  // Reject any explicit chapter reading video belonging to a DIFFERENT chapter number
+  const otherRozdzial = titleNorm.match(/(?:rozdzial|rozdz\.?)\s*0*(\d+)\b/);
+  if (otherRozdzial && Number.parseInt(otherRozdzial[1], 10) !== chapter) {
+    return false;
   }
 
   const cleanStem = bookNorm

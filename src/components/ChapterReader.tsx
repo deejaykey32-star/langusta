@@ -264,8 +264,12 @@ export function ChapterReader({
         }
 
         // 2. Cloudflare D1 cache + automatic Polish YouTube captions + AI proofreading
+        const contextName =
+          activeMedia?.kind === 'Lektura rozdziału'
+            ? book.name
+            : activeMedia?.title || book.name;
         const trQs = new URLSearchParams({
-          bookName: book.name,
+          bookName: contextName,
           chapter: String(chapter),
         });
         const checkResp = await fetch(`/api/youtube/transcript/${vid}?${trQs.toString()}`);
@@ -305,7 +309,7 @@ export function ChapterReader({
     return () => {
       cancelled = true;
     };
-  }, [activeMedia?.videoId]);
+  }, [activeMedia?.videoId, activeMedia?.title, activeMedia?.kind, book.name, chapter]);
 
   const handleGenerateTranscript = useCallback(async () => {
     const vid = activeMedia?.videoId;
@@ -344,10 +348,11 @@ export function ChapterReader({
       const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(item.searchQuery)}`;
 
       if (item.videoId) {
+        setPlayerState({ currentTime: 0, duration: 0, isPlaying: false, playbackRate: 1 });
         setActiveMedia({
           videoId: item.videoId,
           title: item.title,
-          subtitle: `${item.series} · Langusta na palmie`,
+          subtitle: `${item.series} · Langusta na palmie${item.duration ? ` · ${item.duration}` : ''}`,
           kind: item.kind,
           searchUrl,
         });
@@ -357,10 +362,17 @@ export function ChapterReader({
 
       setResolvingCardIdx(index);
       try {
-        const resp = await fetch(`/api/youtube/search?q=${encodeURIComponent(item.searchQuery)}`);
+        const excludeId = primaryVideo?.videoId || VERIFIED_READING_VIDEOS[`${book.id}_${chapter}`] || '';
+        const qs = new URLSearchParams({
+          q: item.searchQuery,
+          excludeChapterReadings: '1',
+        });
+        if (excludeId) qs.set('excludeVideoId', excludeId);
+        const resp = await fetch(`/api/youtube/search?${qs.toString()}`);
         const data = await resp.json();
         const top = Array.isArray(data.videos) ? data.videos[0] : null;
         if (top?.videoId) {
+          setPlayerState({ currentTime: 0, duration: 0, isPlaying: false, playbackRate: 1 });
           setActiveMedia({
             videoId: top.videoId,
             title: top.title || item.title,
@@ -374,7 +386,25 @@ export function ChapterReader({
         setResolvingCardIdx(null);
       }
     },
+    [book.id, chapter, curatedSeries, primaryVideo?.videoId]
+  );
+
+  const primaryVideoIdFallback =
+    primaryVideo?.videoId || VERIFIED_READING_VIDEOS[`${book.id}_${chapter}`] || '';
+
+  const curatedVideoIds = useMemo(
+    () => new Set(curatedSeries.map((c) => c.videoId)),
     [curatedSeries]
+  );
+
+  const uniqueDiscoveredRelated = useMemo(
+    () =>
+      discoveredRelated.filter(
+        (v) =>
+          v.videoId !== primaryVideoIdFallback &&
+          !curatedVideoIds.has(v.videoId)
+      ),
+    [curatedVideoIds, discoveredRelated, primaryVideoIdFallback]
   );
 
   const handleSeekToSeconds = useCallback((seconds: number) => {
@@ -478,18 +508,23 @@ export function ChapterReader({
                   <p className="text-xs text-[var(--ink-muted)]">{activeMedia.subtitle}</p>
                 </div>
                 <div className="flex items-center gap-3 shrink-0">
-                  {primaryVideo && activeMedia.videoId !== primaryVideo.videoId && (
+                  {primaryVideoIdFallback && activeMedia.videoId !== primaryVideoIdFallback && (
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        setPlayerState({ currentTime: 0, duration: 0, isPlaying: false, playbackRate: 1 });
                         setActiveMedia({
-                          videoId: primaryVideo.videoId,
-                          title: primaryVideo.title,
-                          subtitle: `${primaryVideo.channel}${primaryVideo.duration ? ` · ${primaryVideo.duration}` : ''}`,
+                          videoId: primaryVideoIdFallback,
+                          title:
+                            primaryVideo?.title ||
+                            `${book.name} || Rozdział ${String(chapter).padStart(2, '0')}`,
+                          subtitle: primaryVideo
+                            ? `${primaryVideo.channel}${primaryVideo.duration ? ` · ${primaryVideo.duration}` : ''}`
+                            : 'Langusta na palmie · Czytamy całe Pismo Święte',
                           kind: 'Lektura rozdziału',
                           searchUrl: youtubeSearchUrl,
-                        })
-                      }
+                        });
+                      }}
                       className="text-xs font-medium text-[var(--accent)] hover:underline whitespace-nowrap cursor-pointer"
                     >
                       Wróć do lektury rozdziału
@@ -545,43 +580,63 @@ export function ChapterReader({
             </p>
 
             {curatedSeries.length > 0 ? (
-              <div className="divide-y divide-[var(--line)] border-y border-[var(--line)]">
+              <div className="space-y-2.5">
                 {curatedSeries.map((item, idx) => {
                   const isSelected = Boolean(item.videoId && activeMedia?.videoId === item.videoId);
                   return (
                     <button
-                      key={`${item.title}-${idx}`}
+                      key={`${item.videoId}-${idx}`}
                       type="button"
                       onClick={() => void handlePlayCurated(idx)}
-                      className={`w-full text-left py-4 px-2 transition-colors flex items-start justify-between gap-3 cursor-pointer ${
-                        isSelected ? 'bg-[var(--accent-soft)]' : 'hover:bg-[var(--surface-muted)]/60'
+                      className={`w-full text-left p-2.5 border rounded-md transition-colors flex items-start gap-3 cursor-pointer ${
+                        isSelected
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                          : 'border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--surface-muted)]/60'
                       }`}
                     >
-                      <div className="space-y-1 min-w-0">
-                        <div className="flex items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
+                      <div className="relative w-24 aspect-video shrink-0 overflow-hidden rounded bg-[var(--surface-muted)]">
+                        <img
+                          src={item.thumbnail || `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg`}
+                          alt={item.title}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                        <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
+                          {resolvingCardIdx === idx ? (
+                            <Loader2 className="w-5 h-5 text-white animate-spin" />
+                          ) : (
+                            <Play className="w-5 h-5 text-white fill-white/90" />
+                          )}
+                        </div>
+                        {item.duration && (
+                          <span className="absolute bottom-1 right-1 px-1 py-0.5 text-[10px] font-mono bg-black/80 text-white rounded">
+                            {item.duration}
+                          </span>
+                        )}
+                      </div>
+                      <div className="space-y-1 min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
                           <span>{item.kind}</span>
                           <span aria-hidden="true">·</span>
                           <span className="truncate">{item.series}</span>
+                          {isSelected && (
+                            <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-[var(--accent)] text-white dark:text-[#11100E] rounded">
+                              Odtwarzane
+                            </span>
+                          )}
                         </div>
-                        <div className="text-sm font-medium text-[var(--ink)] leading-snug">
+                        <div className="text-xs font-semibold text-[var(--ink)] leading-snug line-clamp-2">
                           {item.title}
                         </div>
-                        <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+                        <p className="text-[11px] text-[var(--ink-secondary)] leading-snug line-clamp-2">
                           {item.description}
                         </p>
                       </div>
-                      <span className="mt-1 shrink-0 text-[var(--accent)]">
-                        {resolvingCardIdx === idx ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Play className="w-4 h-4" />
-                        )}
-                      </span>
                     </button>
                   );
                 })}
               </div>
-            ) : discoveredRelated.length === 0 ? (
+            ) : uniqueDiscoveredRelated.length === 0 ? (
               <div className="border-y border-[var(--line)] py-4 text-xs text-[var(--ink-muted)] leading-relaxed">
                 Brak dodatkowych nagrań odnoszących się bezpośrednio do tego rozdziału.
               </div>
@@ -589,19 +644,20 @@ export function ChapterReader({
           </div>
 
           {/* Additional live-discovered videos from Langusta na Palmie */}
-          {discoveredRelated.length > 0 && (
+          {uniqueDiscoveredRelated.length > 0 && (
             <div className="space-y-3">
               <h4 className="text-xs font-semibold text-[var(--ink-secondary)]">
                 Inne nagrania z kanału dla tego fragmentu
               </h4>
               <div className="space-y-2">
-                {discoveredRelated.map((vid) => {
+                {uniqueDiscoveredRelated.map((vid) => {
                   const isActive = activeMedia?.videoId === vid.videoId;
                   return (
                     <button
                       key={vid.videoId}
                       type="button"
                       onClick={() => {
+                        setPlayerState({ currentTime: 0, duration: 0, isPlaying: false, playbackRate: 1 });
                         setActiveMedia({
                           videoId: vid.videoId,
                           title: vid.title,

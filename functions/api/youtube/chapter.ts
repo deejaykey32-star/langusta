@@ -26,13 +26,18 @@ export const onRequestGet: PagesFunction<Env> = async ({ request }) => {
 
   const padded = String(chapter).padStart(2, '0');
   const isPsalm = bookId === 'ps' || bookName.toLowerCase().includes('psalm');
+  const isGospel = bookId === 'mt' || bookId === 'mk' || bookId === 'lk' || bookId === 'j';
   const primaryQuery = isPsalm
     ? `Langusta na Palmie "Księga Psalmów" "Psalm ${padded}"`
     : `Langusta na Palmie "${bookName}" "Rozdział ${padded}"`;
   const secondaryQuery = isPsalm
     ? `Langusta na Palmie "Księga Psalmów" "Psalm ${chapter}"`
     : `Langusta na Palmie "${bookName}" "Rozdział ${chapter}"`;
-  const relatedQuery = `Langusta na Palmie "${bookAbbr || bookName} ${chapter}"`;
+  const relatedQuery = isPsalm
+    ? `Langusta na Palmie "PLASTER MIODU" "Psalm ${chapter}"`
+    : isGospel
+    ? `Langusta na Palmie CNN "${bookAbbr || bookName} ${chapter}"`
+    : `Langusta na Palmie "${bookAbbr || bookName} ${chapter}"`;
 
   const [rawPrimary, rawRelated] = await Promise.all([
     searchYouTubeRaw(primaryQuery),
