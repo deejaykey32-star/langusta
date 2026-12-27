@@ -10,6 +10,7 @@ import {
 import { StagesView, TodayView, TracksView } from './components/PlanViews';
 import { ChapterReader } from './components/ChapterReader';
 import { TranscriptSyncButton } from './components/TranscriptSyncButton';
+import { downloadReadingPlanPdf } from './utils/readingPlanPdf';
 
 type AppView = 'today' | 'stages' | 'tracks' | 'reader';
 
@@ -21,6 +22,7 @@ export default function App() {
   const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [codeInput, setCodeInput] = useState('');
   const [copied, setCopied] = useState(false);
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
   const tracks = useMemo(() => getPlanTracks(store.planMode), [store.planMode]);
   const orderedChapters = useMemo(() => getOrderedFourYearChapters(), []);
@@ -53,6 +55,24 @@ export default function App() {
     if (ok) {
       setCodeInput('');
       setSyncModalOpen(false);
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    if (isGeneratingPdf) return;
+    setIsGeneratingPdf(true);
+    try {
+      await downloadReadingPlanPdf({
+        planMode: store.planMode,
+        tracks,
+        startDate: store.startDate,
+        totalReadCount: store.totalReadCount,
+        isChapterRead: store.isChapterRead,
+      });
+    } catch (err) {
+      console.error('Nie udało się wygenerować pliku PDF:', err);
+    } finally {
+      setIsGeneratingPdf(false);
     }
   };
 
@@ -188,6 +208,8 @@ export default function App() {
               setSelectedDay(computeCurrentDayNumber(store.startDate, nextMax));
             }}
             onGoToStages={() => setView('stages')}
+            onDownloadPdf={() => void handleDownloadPdf()}
+            isGeneratingPdf={isGeneratingPdf}
           />
         )}
 
@@ -211,6 +233,8 @@ export default function App() {
               const nextMax = getMaxPlanDays(getPlanTracks(mode));
               setSelectedDay(computeCurrentDayNumber(store.startDate, nextMax));
             }}
+            onDownloadPdf={() => void handleDownloadPdf()}
+            isGeneratingPdf={isGeneratingPdf}
           />
         )}
 

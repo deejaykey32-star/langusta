@@ -6,6 +6,8 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  FileDown,
+  Loader2,
   Search,
 } from 'lucide-react';
 import {
@@ -34,6 +36,8 @@ interface TodayViewProps {
   onStartDateChange: (iso: string) => void;
   onSwitchPlan: (mode: PlanMode) => void;
   onGoToStages: () => void;
+  onDownloadPdf: () => void;
+  isGeneratingPdf: boolean;
 }
 
 export function TodayView({
@@ -49,6 +53,8 @@ export function TodayView({
   onStartDateChange,
   onSwitchPlan,
   onGoToStages,
+  onDownloadPdf,
+  isGeneratingPdf,
 }: TodayViewProps) {
   const maxDays = getMaxPlanDays(tracks);
   const todayIndex = computeCurrentDayNumber(startDate, maxDays);
@@ -117,6 +123,20 @@ export function TodayView({
               className="px-4 py-2 text-xs font-medium border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-muted)] transition-colors rounded-md whitespace-nowrap shrink-0 cursor-pointer"
             >
               Zobacz 13 etapów
+            </button>
+
+            <button
+              type="button"
+              onClick={onDownloadPdf}
+              disabled={isGeneratingPdf}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)] hover:opacity-90 transition-opacity rounded-md whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+            >
+              {isGeneratingPdf ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent)]" />
+              ) : (
+                <FileDown className="w-3.5 h-3.5 text-[var(--accent)]" />
+              )}
+              {isGeneratingPdf ? 'Generowanie PDF…' : 'Pobierz schemat PDF'}
             </button>
           </div>
         </div>
@@ -462,6 +482,8 @@ interface TracksViewProps {
   onToggleRead: (bookId: string, chapter: number) => void;
   onOpenChapter: (bookId: string, chapter: number) => void;
   onSwitchPlan: (mode: PlanMode) => void;
+  onDownloadPdf: () => void;
+  isGeneratingPdf: boolean;
 }
 
 export function TracksView({
@@ -471,6 +493,8 @@ export function TracksView({
   onToggleRead,
   onOpenChapter,
   onSwitchPlan,
+  onDownloadPdf,
+  isGeneratingPdf,
 }: TracksViewProps) {
   const [activeTrackId, setActiveTrackId] = useState<number>(1);
   const [filter, setFilter] = useState<'all' | 'unread' | 'read'>('all');
@@ -507,28 +531,44 @@ export function TracksView({
           </h1>
         </div>
 
-        <div className="flex items-center gap-1 p-1 bg-[var(--surface-muted)] rounded-md">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-1 p-1 bg-[var(--surface-muted)] rounded-md">
+            <button
+              type="button"
+              onClick={() => onSwitchPlan('4year')}
+              className={`px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer ${
+                planMode === '4year'
+                  ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
+                  : 'text-[var(--ink-secondary)]'
+              }`}
+            >
+              Plan 4-letni
+            </button>
+            <button
+              type="button"
+              onClick={() => onSwitchPlan('1year')}
+              className={`px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer ${
+                planMode === '1year'
+                  ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
+                  : 'text-[var(--ink-secondary)]'
+              }`}
+            >
+              Plan roczny
+            </button>
+          </div>
+
           <button
             type="button"
-            onClick={() => onSwitchPlan('4year')}
-            className={`px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer ${
-              planMode === '4year'
-                ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
-                : 'text-[var(--ink-secondary)]'
-            }`}
+            onClick={onDownloadPdf}
+            disabled={isGeneratingPdf}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)] hover:opacity-90 transition-opacity rounded-md whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
           >
-            Plan 4-letni
-          </button>
-          <button
-            type="button"
-            onClick={() => onSwitchPlan('1year')}
-            className={`px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer ${
-              planMode === '1year'
-                ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
-                : 'text-[var(--ink-secondary)]'
-            }`}
-          >
-            Plan roczny
+            {isGeneratingPdf ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent)]" />
+            ) : (
+              <FileDown className="w-3.5 h-3.5 text-[var(--accent)]" />
+            )}
+            {isGeneratingPdf ? 'Generowanie PDF…' : 'Pobierz schemat PDF'}
           </button>
         </div>
       </div>
