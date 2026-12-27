@@ -635,7 +635,7 @@ export function TracksView({
 
       {/* Chapter table */}
       <div className="border-y border-[var(--line)] divide-y divide-[var(--line)]">
-        {filteredChapters.slice(0, 120).map((item) => (
+        {filteredChapters.map((item) => (
           <div
             key={item.id}
             className="flex items-center justify-between gap-4 py-3 px-2 hover:bg-[var(--surface-muted)]/40 transition-colors"
@@ -667,11 +667,6 @@ export function TracksView({
             </button>
           </div>
         ))}
-        {filteredChapters.length > 120 && (
-          <div className="py-4 text-center text-xs text-[var(--ink-muted)]">
-            Wyświetlono pierwsze 120 z {filteredChapters.length} rozdziałów. Użyj wyszukiwarki, aby zawęzić listę.
-          </div>
-        )}
         {filteredChapters.length === 0 && (
           <div className="py-10 text-center text-sm text-[var(--ink-muted)]">
             Brak rozdziałów pasujących do wybranego filtra.
