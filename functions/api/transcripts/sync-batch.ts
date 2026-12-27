@@ -1,14 +1,24 @@
 import { Env, jsonResponse } from '../_types';
 import {
+  scoreChapterCandidate,
   scoreSeriesCandidate,
   searchYouTubeRaw,
   VIDEO_ID_REGEX,
 } from '../youtube/_shared';
+import {
+  cleanCompactSegments,
+  proofreadWithWorkersAI,
+  type CompactSegment,
+} from '../youtube/_transcriptCleaner';
+import type { BookMatchTarget } from '../youtube/_videoMatcher';
 
 interface SyncItem {
   key: string;
   videoId?: string;
   searchQuery?: string;
+  bookId?: string;
+  bookName?: string;
+  chapter?: number;
 }
 
 function decodeXmlEntities(str: string): string {
@@ -24,8 +34,8 @@ function decodeXmlEntities(str: string): string {
     .trim();
 }
 
-function parseCompactCaptionsXml(xml: string): Array<{ s: number; e: number; t: string }> {
-  const segs: Array<{ s: number; e: number; t: string }> = [];
+function parseCompactCaptionsXml(xml: string): CompactSegment[] {
+  const segs: CompactSegment[] = [];
   for (const m of xml.matchAll(/<p\b([^>]*)>([\s\S]*?)<\/p>/g)) {
     const attrs = m[1];
     const tMatch = attrs.match(/\bt="(\d+)"/);
@@ -60,7 +70,9 @@ function parseCompactCaptionsXml(xml: string): Array<{ s: number; e: number; t: 
 async function fetchOneTranscript(
   videoId: string
 ): Promise<
-  { status: 'ok'; payload: string; language: string } | { status: 'rate_limited' } | { status: 'missing' }
+  | { status: 'ok'; segments: CompactSegment[]; language: string; isManual: boolean }
+  | { status: 'rate_limited' }
+  | { status: 'missing' }
 > {
   try {
     const watchRes = await fetch(`https://www.youtube.com/watch?v=${videoId}&hl=pl`, {
@@ -116,10 +128,8 @@ async function fetchOneTranscript(
     const tracks = playerData?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
     if (!Array.isArray(tracks) || tracks.length === 0) return { status: 'missing' };
 
-    const track =
-      tracks.find((t) => t.languageCode === 'pl' && t.kind !== 'asr') ||
-      tracks.find((t) => t.languageCode === 'pl') ||
-      tracks[0];
+    const manualPl = tracks.find((t) => t.languageCode === 'pl' && t.kind !== 'asr');
+    const track = manualPl || tracks.find((t) => t.languageCode === 'pl') || tracks[0];
     if (!track?.baseUrl) return { status: 'missing' };
 
     const capRes = await fetch(track.baseUrl, {
@@ -134,13 +144,12 @@ async function fetchOneTranscript(
     const segs = parseCompactCaptionsXml(xml);
     if (segs.length === 0) return { status: 'missing' };
 
-    const payload = JSON.stringify({
-      available: true,
-      source: 'youtube_captions',
+    return {
+      status: 'ok',
+      segments: segs,
       language: track.languageCode || 'pl',
-      compactSegments: segs,
-    });
-    return { status: 'ok', payload, language: track.languageCode || 'pl' };
+      isManual: Boolean(manualPl),
+    };
   } catch {
     return { status: 'missing' };
   }
@@ -171,15 +180,37 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
     for (const item of items) {
       let vid = item.videoId && VIDEO_ID_REGEX.test(item.videoId) ? item.videoId : '';
+      const isChapterItem = !item.key.startsWith('series:') && Boolean(item.bookId && item.chapter);
 
-      // If no videoId yet, discover on YouTube using searchQuery
+      // If no videoId yet, discover on YouTube using strict chapter matching when applicable
       if (!vid && item.searchQuery) {
         const candidates = await searchYouTubeRaw(item.searchQuery);
-        const best = candidates
-          .map((v) => ({ ...v, score: scoreSeriesCandidate(v, item.searchQuery!) }))
-          .sort((a, b) => b.score - a.score)[0];
-        if (best && VIDEO_ID_REGEX.test(best.videoId)) {
-          vid = best.videoId;
+        let bestId = '';
+        if (isChapterItem && item.bookId && item.bookName && item.chapter) {
+          const target: BookMatchTarget = {
+            id: item.bookId,
+            searchName: item.bookName,
+            name: item.bookName,
+            chapters: 200,
+          };
+          const ranked = candidates
+            .map((v) => ({
+              ...v,
+              score: scoreChapterCandidate(v, item.bookName!, item.chapter!, target),
+            }))
+            .filter((v) => v.score > 0)
+            .sort((a, b) => b.score - a.score);
+          if (ranked[0]) bestId = ranked[0].videoId;
+        } else {
+          const ranked = candidates
+            .map((v) => ({ ...v, score: scoreSeriesCandidate(v, item.searchQuery!) }))
+            .filter((v) => v.score >= 60)
+            .sort((a, b) => b.score - a.score);
+          if (ranked[0]) bestId = ranked[0].videoId;
+        }
+
+        if (bestId && VIDEO_ID_REGEX.test(bestId)) {
+          vid = bestId;
           resolved[item.key] = vid;
           await env.DB.prepare(
             `INSERT OR REPLACE INTO resolved_videos (item_key, video_id, updated_at) VALUES (?, ?, datetime('now'))`
@@ -194,21 +225,72 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
         continue;
       }
 
-      // Check if transcript is already in D1
-      const existing = await env.DB.prepare('SELECT 1 FROM transcripts WHERE video_id = ?')
+      // Check existing D1 row; upgrade legacy uncleaned 'youtube_captions' rows
+      const existing = await env.DB.prepare(
+        'SELECT source, language, payload_json FROM transcripts WHERE video_id = ?'
+      )
         .bind(vid)
-        .first();
+        .first<{ source: string; language: string; payload_json: string }>();
+
       if (existing) {
+        if (existing.source === 'youtube_captions') {
+          try {
+            const parsed = JSON.parse(existing.payload_json) as {
+              compactSegments?: CompactSegment[];
+            };
+            if (Array.isArray(parsed.compactSegments) && parsed.compactSegments.length > 0) {
+              const cleaned = cleanCompactSegments(parsed.compactSegments);
+              const { segments: polished, proofread } = await proofreadWithWorkersAI(
+                env.AI,
+                cleaned,
+                { bookName: item.bookName, chapter: item.chapter }
+              );
+              const nextSource = proofread ? 'youtube_captions_ai' : 'youtube_captions_clean';
+              const payload = JSON.stringify({
+                available: true,
+                source: nextSource,
+                language: existing.language || 'pl',
+                compactSegments: polished,
+              });
+              await env.DB.prepare(
+                'INSERT OR REPLACE INTO transcripts (video_id, language, source, payload_json) VALUES (?, ?, ?, ?)'
+              )
+                .bind(vid, existing.language || 'pl', nextSource, payload)
+                .run();
+            }
+          } catch {
+            // non-fatal upgrade error
+          }
+        }
         saved.push(vid);
         continue;
       }
 
       const result = await fetchOneTranscript(vid);
       if (result.status === 'ok') {
+        const cleaned = cleanCompactSegments(result.segments);
+        const { segments: polished, proofread } = result.isManual
+          ? { segments: cleaned, proofread: false }
+          : await proofreadWithWorkersAI(env.AI, cleaned, {
+              bookName: item.bookName,
+              chapter: item.chapter,
+            });
+        const finalSource = result.isManual
+          ? 'youtube_captions_clean'
+          : proofread
+          ? 'youtube_captions_ai'
+          : 'youtube_captions_clean';
+        const payload = JSON.stringify({
+          available: true,
+          source: finalSource,
+          language: result.language,
+          compactSegments: polished,
+        });
+
         await env.DB.prepare(
           'INSERT OR REPLACE INTO transcripts (video_id, language, source, payload_json) VALUES (?, ?, ?, ?)'
         )
-          .bind(vid, result.language, 'youtube_captions', result.payload)
+          .bind(vid, result.language, finalSource, payload)
           .run();
         saved.push(vid);
       } else if (result.status === 'rate_limited') {

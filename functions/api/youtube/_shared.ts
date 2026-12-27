@@ -1,3 +1,9 @@
+import {
+  normalizePolish,
+  scoreStrictChapterCandidate,
+  type BookMatchTarget,
+} from './_videoMatcher';
+
 export interface YouTubeVideoDto {
   videoId: string;
   title: string;
@@ -10,13 +16,7 @@ export interface YouTubeVideoDto {
 
 export const VIDEO_ID_REGEX = /^[a-zA-Z0-9_-]{11}$/;
 
-function normalizePolish(s: string): string {
-  return s
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/ł/g, 'l');
-}
+export { normalizePolish };
 
 function parseDurationToSeconds(duration: string): number {
   const parts = duration.split(':').map((p) => Number.parseInt(p, 10));
@@ -47,7 +47,7 @@ export async function searchYouTubeRaw(query: string): Promise<YouTubeVideoDto[]
     const res = await fetch(url, {
       headers: {
         'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
         'Accept-Language': 'pl-PL,pl;q=0.9,en;q=0.5',
       },
     });
@@ -71,12 +71,15 @@ export async function searchYouTubeRaw(query: string): Promise<YouTubeVideoDto[]
       const titleRuns = (r.title as { runs?: Array<{ text?: string }> })?.runs;
       const title = Array.isArray(titleRuns)
         ? titleRuns.map((t) => t.text || '').join('').trim()
-        : '';
+        : String((r.title as { simpleText?: string })?.simpleText || '').trim();
       if (!title) continue;
 
       const ownerRuns = (r.ownerText as { runs?: Array<{ text?: string }> })?.runs;
+      const longBylineRuns = (r.longBylineText as { runs?: Array<{ text?: string }> })?.runs;
       const channel = Array.isArray(ownerRuns)
         ? ownerRuns.map((t) => t.text || '').join('').trim()
+        : Array.isArray(longBylineRuns)
+        ? longBylineRuns.map((t) => t.text || '').join('').trim()
         : '';
 
       const duration = String(
@@ -104,19 +107,40 @@ export async function searchYouTubeRaw(query: string): Promise<YouTubeVideoDto[]
 export function scoreChapterCandidate(
   v: YouTubeVideoDto,
   bookName: string,
-  chapter: number
+  chapter: number,
+  bookTarget?: BookMatchTarget
 ): number {
+  if (bookTarget) {
+    return scoreStrictChapterCandidate(v.title, v.channel, v.durationSeconds, bookTarget, chapter);
+  }
   const titleNorm = normalizePolish(v.title);
   const channelNorm = normalizePolish(v.channel);
   const bookNorm = normalizePolish(bookName);
-  const padded = String(chapter).padStart(2, '0');
-  let score = 0;
+  if (!channelNorm.includes('langusta na palmie') && !channelNorm.includes('szustak')) {
+    return -1000;
+  }
 
+  const explicit = titleNorm.match(/(?:rozdzial|rozdz\.?|psalm|ps\.?)\s*0*(\d+)\b/);
+  if (explicit && Number.parseInt(explicit[1], 10) !== chapter) {
+    return -1000;
+  }
+
+  const cleanBook = bookNorm
+    .replace(/^ksiega\s+/, '')
+    .replace(/^ewangelia\s+(wedlug\s+sw\.\s*)?/, '')
+    .replace(/^list\s+(do\s+|sw\.\s*)?/, '')
+    .trim();
+  const bookTokens = cleanBook.split(/\s+/).filter((t) => t.length >= 3);
+  if (bookTokens.length > 0 && !bookTokens.some((tok) => titleNorm.includes(tok.slice(0, Math.min(tok.length, 6))))) {
+    return -1000;
+  }
+
+  let score = 0;
   if (channelNorm.includes('langusta na palmie')) score += 60;
   if (titleNorm.includes(bookNorm)) score += 30;
-  if (titleNorm.includes(`rozdzial ${padded}`) || titleNorm.includes(`rozdzial ${chapter}`)) {
+  if (explicit && Number.parseInt(explicit[1], 10) === chapter) {
     score += 40;
-  } else if (new RegExp(`\\b0?${chapter}\\b`).test(titleNorm)) {
+  } else if (new RegExp(`\\b0*${chapter}\\b`).test(titleNorm)) {
     score += 15;
   }
   if (v.durationSeconds >= 180) score += 10;
@@ -126,12 +150,16 @@ export function scoreChapterCandidate(
 export function scoreSeriesCandidate(v: YouTubeVideoDto, query: string): number {
   const titleNorm = normalizePolish(v.title);
   const channelNorm = normalizePolish(v.channel);
-  const tokens = normalizePolish(query).split(/\s+/).filter((t) => t.length > 2);
+  const tokens = normalizePolish(query)
+    .split(/\s+/)
+    .filter((t) => t.length > 2 && t !== 'langusta' && t !== 'palmie' && t !== 'na');
   let score = 0;
-  if (channelNorm.includes('langusta na palmie')) score += 50;
+  if (channelNorm.includes('langusta na palmie')) score += 60;
+  else if (channelNorm.includes('szustak')) score += 30;
   for (const tok of tokens) {
-    if (titleNorm.includes(tok)) score += 10;
+    if (titleNorm.includes(tok)) score += 15;
   }
+  if (v.durationSeconds >= 180) score += 8;
   return score;
 }
 
@@ -142,11 +170,36 @@ export function isStrictlyRelatedToChapter(
   chapter: number
 ): boolean {
   const channelNorm = normalizePolish(v.channel);
-  if (!channelNorm.includes('langusta na palmie')) return false;
+  if (!channelNorm.includes('langusta na palmie') && !channelNorm.includes('szustak')) return false;
   const titleNorm = normalizePolish(v.title);
+
+  // Reject any explicit chapter reading video belonging to a DIFFERENT chapter number
+  const otherRozdzial = titleNorm.match(/(?:rozdzial|rozdz\.?)\s*0*(\d+)\b/);
+  if (otherRozdzial && Number.parseInt(otherRozdzial[1], 10) !== chapter) {
+    return false;
+  }
+
   const bookNorm = normalizePolish(bookName);
-  const abbrNorm = normalizePolish(bookAbbr);
-  const hasBook = titleNorm.includes(bookNorm) || (abbrNorm.length >= 2 && titleNorm.includes(abbrNorm));
-  const hasChapter = new RegExp(`\\b0?${chapter}\\b`).test(titleNorm);
-  return hasBook && hasChapter;
+  if (bookNorm.includes('psalm')) {
+    const otherPs = titleNorm.match(/(?:psalm|ps\.?)\s*0*(\d+)\b/);
+    if (otherPs && Number.parseInt(otherPs[1], 10) !== chapter) return false;
+  }
+
+  const cleanStem = bookNorm
+    .replace(/^ksiega\s+/, '')
+    .replace(/^ewangelia\s+(wedlug\s+sw\.\s*)?/, '')
+    .replace(/^list\s+(do\s+|sw\.\s*)?/, '')
+    .replace(/^\d+\s+/, '')
+    .trim();
+  const stemTokens = cleanStem.split(/\s+/).filter((t) => t.length >= 3);
+  const hasBook =
+    stemTokens.length > 0 &&
+    stemTokens.some((tok) => titleNorm.includes(tok.slice(0, Math.min(tok.length, 6))));
+
+  const abbrNorm = normalizePolish(bookAbbr).replace(/\s+/g, '\\s*');
+  const abbrWithCh = new RegExp(`\\b${abbrNorm}\\.?\\s*0*${chapter}(?:\\s*[,:\\-–]|\\b)`);
+  const bookWithCh = new RegExp(`(?:rozdzial|rozdz\\.?|psalm)\\s*0*${chapter}\\b`);
+  const numericRef = hasBook && new RegExp(`\\b0*${chapter}(?:\\s*[,:\\-–]|\\s|$)`).test(titleNorm);
+
+  return abbrWithCh.test(titleNorm) || (hasBook && bookWithCh.test(titleNorm)) || numericRef;
 }

@@ -1,5 +1,10 @@
 import { Env, jsonResponse } from '../../_types';
 import { VIDEO_ID_REGEX } from '../_shared';
+import {
+  cleanCompactSegments,
+  proofreadWithWorkersAI,
+  type CompactSegment,
+} from '../_transcriptCleaner';
 
 interface TranscriptWord {
   text: string;
@@ -10,6 +15,7 @@ interface TranscriptWord {
 interface TranscriptSegment {
   start: number;
   end: number;
+  section?: 'wstep' | 'czytanie' | 'komentarz';
   text: string;
   words: TranscriptWord[];
 }
@@ -29,6 +35,29 @@ function buildWords(text: string, start: number, end: number): TranscriptWord[] 
   });
 }
 
+function expandCompact(
+  compactSegments: CompactSegment[],
+  source: string,
+  language: string
+): {
+  available: boolean;
+  source: string;
+  language: string;
+  segments: TranscriptSegment[];
+} {
+  return {
+    available: true,
+    source,
+    language,
+    segments: compactSegments.map((c) => ({
+      start: c.s,
+      end: c.e,
+      text: c.t,
+      words: buildWords(c.t, c.s, c.e),
+    })),
+  };
+}
+
 function decodeXmlEntities(str: string): string {
   return str
     .replace(/&amp;/g, '&')
@@ -42,8 +71,8 @@ function decodeXmlEntities(str: string): string {
     .trim();
 }
 
-function parseCaptionsXml(xml: string): TranscriptSegment[] {
-  const segments: TranscriptSegment[] = [];
+function parseCompactCaptionsXml(xml: string): CompactSegment[] {
+  const segments: CompactSegment[] = [];
   for (const m of xml.matchAll(/<p\b([^>]*)>([\s\S]*?)<\/p>/g)) {
     const attrs = m[1];
     const tMatch = attrs.match(/\bt="(\d+)"/);
@@ -51,11 +80,13 @@ function parseCaptionsXml(xml: string): TranscriptSegment[] {
     const dMatch = attrs.match(/\bd="(\d+)"/);
     const startMs = Number(tMatch[1]);
     const durMs = dMatch ? Number(dMatch[1]) : 3500;
-    const text = decodeXmlEntities(m[2]);
-    if (!text) continue;
-    const start = Number((startMs / 1000).toFixed(2));
-    const end = Number(((startMs + Math.max(500, durMs)) / 1000).toFixed(2));
-    segments.push({ start, end, text, words: buildWords(text, start, end) });
+    const t = decodeXmlEntities(m[2]);
+    if (!t) continue;
+    segments.push({
+      s: Number((startMs / 1000).toFixed(2)),
+      e: Number(((startMs + Math.max(500, durMs)) / 1000).toFixed(2)),
+      t,
+    });
   }
   if (segments.length > 0) return segments;
 
@@ -64,17 +95,18 @@ function parseCaptionsXml(xml: string): TranscriptSegment[] {
     const sMatch = attrs.match(/\bstart="([\d.]+)"/);
     if (!sMatch) continue;
     const dMatch = attrs.match(/\bdur="([\d.]+)"/);
-    const start = Number(Number(sMatch[1]).toFixed(2));
+    const s = Number(Number(sMatch[1]).toFixed(2));
     const dur = dMatch ? Number(dMatch[1]) : 3.5;
-    const end = Number((start + Math.max(0.5, dur)).toFixed(2));
-    const text = decodeXmlEntities(m[2]);
-    if (!text) continue;
-    segments.push({ start, end, text, words: buildWords(text, start, end) });
+    const t = decodeXmlEntities(m[2]);
+    if (!t) continue;
+    segments.push({ s, e: Number((s + Math.max(0.5, dur)).toFixed(2)), t });
   }
   return segments;
 }
 
-async function fetchYouTubeCaptions(videoId: string) {
+async function fetchRawYouTubeCaptions(
+  videoId: string
+): Promise<{ language: string; isManual: boolean; compactSegments: CompactSegment[] } | null> {
   const watchRes = await fetch(`https://www.youtube.com/watch?v=${videoId}&hl=pl`, {
     headers: {
       'User-Agent':
@@ -123,10 +155,8 @@ async function fetchYouTubeCaptions(videoId: string) {
     playerResponse?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
   if (!Array.isArray(tracks) || tracks.length === 0) return null;
 
-  const track =
-    tracks.find((t) => t.languageCode === 'pl' && t.kind !== 'asr') ||
-    tracks.find((t) => t.languageCode === 'pl') ||
-    tracks[0];
+  const manualPl = tracks.find((t) => t.languageCode === 'pl' && t.kind !== 'asr');
+  const track = manualPl || tracks.find((t) => t.languageCode === 'pl') || tracks[0];
   if (!track?.baseUrl) return null;
 
   const capRes = await fetch(track.baseUrl, {
@@ -138,30 +168,38 @@ async function fetchYouTubeCaptions(videoId: string) {
   const xml = await capRes.text();
   if (!xml.trim()) return null;
 
-  const segments = parseCaptionsXml(xml);
-  if (segments.length === 0) return null;
+  const compactSegments = parseCompactCaptionsXml(xml);
+  if (compactSegments.length === 0) return null;
 
   return {
-    available: true,
-    source: 'youtube_captions' as const,
     language: track.languageCode || 'pl',
-    segments,
+    isManual: Boolean(manualPl),
+    compactSegments,
   };
 }
 
-export const onRequestGet: PagesFunction<Env> = async ({ params, env }) => {
+export const onRequestGet: PagesFunction<Env> = async ({ request, params, env }) => {
   const videoId = String(params.videoId || '').trim();
   if (!VIDEO_ID_REGEX.test(videoId)) {
     return jsonResponse({ available: false, segments: [] }, 400);
   }
 
+  const url = new URL(request.url);
+  const bookName = url.searchParams.get('bookName')?.trim().slice(0, 80) || undefined;
+  const chapterRaw = url.searchParams.get('chapter');
+  const chapter = chapterRaw ? Number.parseInt(chapterRaw, 10) : undefined;
+  const context =
+    bookName || (chapter && Number.isInteger(chapter))
+      ? { bookName, chapter: chapter && Number.isInteger(chapter) ? chapter : undefined }
+      : undefined;
+
   // 1. Check Cloudflare D1 cache first
   try {
     const cached = await env.DB.prepare(
-      'SELECT payload_json FROM transcripts WHERE video_id = ?'
+      'SELECT source, language, payload_json FROM transcripts WHERE video_id = ?'
     )
       .bind(videoId)
-      .first<{ payload_json: string }>();
+      .first<{ source: string; language: string; payload_json: string }>();
 
     if (cached?.payload_json) {
       const parsed = JSON.parse(cached.payload_json) as {
@@ -169,21 +207,23 @@ export const onRequestGet: PagesFunction<Env> = async ({ params, env }) => {
         source?: string;
         language?: string;
         segments?: TranscriptSegment[];
-        compactSegments?: Array<{ s: number; e: number; t: string }>;
+        compactSegments?: CompactSegment[];
       };
-      if (Array.isArray(parsed.compactSegments) && parsed.compactSegments.length > 0) {
-        const expanded = {
-          available: true,
-          source: parsed.source || 'youtube_captions',
-          language: parsed.language || 'pl',
-          segments: parsed.compactSegments.map((c) => ({
-            start: c.s,
-            end: c.e,
-            text: c.t,
-            words: buildWords(c.t, c.s, c.e),
-          })),
-        };
-        return new Response(JSON.stringify(expanded), {
+      const rowSource = cached.source || parsed.source || 'youtube_captions';
+      const lang = cached.language || parsed.language || 'pl';
+
+      // Full Gemini transcript or already AI-proofread transcript -> serve immediately
+      if (rowSource === 'gemini_video' || rowSource === 'youtube_captions_ai') {
+        if (Array.isArray(parsed.compactSegments) && parsed.compactSegments.length > 0) {
+          return new Response(JSON.stringify(expandCompact(parsed.compactSegments, rowSource, lang)), {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'public, max-age=86400',
+            },
+          });
+        }
+        return new Response(cached.payload_json, {
           status: 200,
           headers: {
             'Content-Type': 'application/json; charset=utf-8',
@@ -191,11 +231,61 @@ export const onRequestGet: PagesFunction<Env> = async ({ params, env }) => {
           },
         });
       }
+
+      // Extract compact segments from legacy raw or clean row to upgrade it
+      let baseCompact: CompactSegment[] = [];
+      if (Array.isArray(parsed.compactSegments) && parsed.compactSegments.length > 0) {
+        baseCompact = parsed.compactSegments;
+      } else if (Array.isArray(parsed.segments) && parsed.segments.length > 0) {
+        baseCompact = parsed.segments.map((seg) => ({
+          s: Number(seg.start.toFixed(2)),
+          e: Number(seg.end.toFixed(2)),
+          t: seg.text,
+        }));
+      }
+
+      if (baseCompact.length > 0) {
+        const cleaned =
+          rowSource === 'youtube_captions_clean' ? baseCompact : cleanCompactSegments(baseCompact);
+        const { segments: polished, proofread } = await proofreadWithWorkersAI(
+          env.AI,
+          cleaned,
+          context
+        );
+        const nextSource = proofread ? 'youtube_captions_ai' : 'youtube_captions_clean';
+
+        if (proofread || rowSource !== nextSource) {
+          const compactPayload = JSON.stringify({
+            available: true,
+            source: nextSource,
+            language: lang,
+            compactSegments: polished,
+          });
+          try {
+            await env.DB.prepare(
+              'INSERT OR REPLACE INTO transcripts (video_id, language, source, payload_json) VALUES (?, ?, ?, ?)'
+            )
+              .bind(videoId, lang, nextSource, compactPayload)
+              .run();
+          } catch {
+            // non-fatal D1 upgrade error
+          }
+        }
+
+        return new Response(JSON.stringify(expandCompact(polished, nextSource, lang)), {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'public, max-age=86400',
+          },
+        });
+      }
+
       return new Response(cached.payload_json, {
         status: 200,
         headers: {
           'Content-Type': 'application/json; charset=utf-8',
-          'Cache-Control': 'public, max-age=86400',
+          'Cache-Control': 'public, max-age=3600',
         },
       });
     }
@@ -203,21 +293,39 @@ export const onRequestGet: PagesFunction<Env> = async ({ params, env }) => {
     // non-fatal cache miss
   }
 
-  // 2. Fetch Polish YouTube captions and cache permanently in D1
+  // 2. Fetch Polish YouTube captions, clean (Layer A) + AI proofread (Layer B), and cache permanently in D1
   try {
-    const payload = await fetchYouTubeCaptions(videoId);
-    if (payload) {
-      const serialized = JSON.stringify(payload);
+    const raw = await fetchRawYouTubeCaptions(videoId);
+    if (raw) {
+      const cleaned = cleanCompactSegments(raw.compactSegments);
+      const { segments: finalSegments, proofread } = raw.isManual
+        ? { segments: cleaned, proofread: false }
+        : await proofreadWithWorkersAI(env.AI, cleaned, context);
+
+      const finalSource = raw.isManual
+        ? 'youtube_captions_clean'
+        : proofread
+        ? 'youtube_captions_ai'
+        : 'youtube_captions_clean';
+
+      const compactPayload = JSON.stringify({
+        available: true,
+        source: finalSource,
+        language: raw.language,
+        compactSegments: finalSegments,
+      });
+
       try {
         await env.DB.prepare(
           'INSERT OR REPLACE INTO transcripts (video_id, language, source, payload_json) VALUES (?, ?, ?, ?)'
         )
-          .bind(videoId, payload.language, payload.source, serialized)
+          .bind(videoId, raw.language, finalSource, compactPayload)
           .run();
       } catch {
         // non-fatal D1 write error
       }
-      return new Response(serialized, {
+
+      return new Response(JSON.stringify(expandCompact(finalSegments, finalSource, raw.language)), {
         status: 200,
         headers: {
           'Content-Type': 'application/json; charset=utf-8',

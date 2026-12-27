@@ -1,5 +1,6 @@
 export interface Env {
   DB: D1Database;
+  AI?: Ai;
 }
 
 export function jsonResponse(data: unknown, status = 200): Response {

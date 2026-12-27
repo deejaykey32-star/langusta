@@ -9,5 +9,8 @@
       "database_name": "langusta-db",
       "database_id": "194d6973-d107-4c59-a544-2321b02c0b93"
     }
-  ]
+  ],
+  "ai": {
+    "binding": "AI"
+  }
 }

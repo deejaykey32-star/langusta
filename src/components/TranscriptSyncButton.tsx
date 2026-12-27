@@ -9,6 +9,9 @@ interface TrackedSyncItem {
   key: string;
   videoId?: string;
   searchQuery?: string;
+  bookId?: string;
+  bookName?: string;
+  chapter?: number;
 }
 
 function buildAllTrackedItems(): TrackedSyncItem[] {
@@ -22,7 +25,13 @@ function buildAllTrackedItems(): TrackedSyncItem[] {
       items.push({
         key: chapterKey,
         videoId: VERIFIED_READING_VIDEOS[chapterKey],
-        searchQuery: `Langusta na Palmie ${book.searchName} Rozdział ${padded}`,
+        bookId: book.id,
+        bookName: book.searchName,
+        chapter: ch,
+        searchQuery:
+          book.id === 'ps'
+            ? `Langusta na Palmie "Księga Psalmów" "Psalm ${padded}"`
+            : `Langusta na Palmie "${book.searchName}" "Rozdział ${padded}"`,
       });
 
       const curated = getCuratedRelatedVideos(book.id, book.name, ch);
@@ -144,6 +153,9 @@ export function TranscriptSyncButton() {
         key: it.key,
         videoId: it.videoId || resolvedMap[it.key],
         searchQuery: it.searchQuery,
+        bookId: it.bookId,
+        bookName: it.bookName,
+        chapter: it.chapter,
       }));
       setStatusMessage(`Pobieranie paczki ${batch.length} transkrypcji do Cloudflare D1…`);
       try {

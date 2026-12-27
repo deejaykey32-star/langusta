@@ -90,7 +90,12 @@ export function ChapterReader({
   const [transcriptLoading, setTranscriptLoading] = useState(false);
   const [transcriptError, setTranscriptError] = useState<string | null>(null);
   const [transcriptSource, setTranscriptSource] = useState<
-    'youtube_captions' | 'gemini_video' | 'gemini_summary' | null
+    | 'youtube_captions'
+    | 'youtube_captions_clean'
+    | 'youtube_captions_ai'
+    | 'gemini_video'
+    | 'gemini_summary'
+    | null
   >(null);
 
   const curatedSeries = useMemo(
@@ -177,6 +182,7 @@ export function ChapterReader({
       setVideoLoading(true);
       try {
         const qs = new URLSearchParams({
+          bookId: book.id,
           bookName: book.searchName,
           bookAbbr: book.abbr,
           chapter: String(chapter),
@@ -257,8 +263,12 @@ export function ChapterReader({
           }
         }
 
-        // 2. Cloudflare D1 cache + automatic Polish YouTube captions
-        const checkResp = await fetch(`/api/youtube/transcript/${vid}`);
+        // 2. Cloudflare D1 cache + automatic Polish YouTube captions + AI proofreading
+        const trQs = new URLSearchParams({
+          bookName: book.name,
+          chapter: String(chapter),
+        });
+        const checkResp = await fetch(`/api/youtube/transcript/${vid}?${trQs.toString()}`);
         if (checkResp.ok) {
           const checkData = await checkResp.json();
           if (cancelled) return;

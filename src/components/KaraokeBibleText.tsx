@@ -48,7 +48,13 @@ interface KaraokeBibleTextProps {
   transcriptAvailable: boolean;
   transcriptLoading: boolean;
   transcriptError: string | null;
-  transcriptSource: 'youtube_captions' | 'gemini_video' | 'gemini_summary' | null;
+  transcriptSource:
+    | 'youtube_captions'
+    | 'youtube_captions_clean'
+    | 'youtube_captions_ai'
+    | 'gemini_video'
+    | 'gemini_summary'
+    | null;
   onGenerateTranscript: () => void;
   onSeekToSeconds: (seconds: number) => void;
 }
@@ -710,11 +716,15 @@ export function KaraokeBibleText({
               <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--ink-muted)] pb-4 border-b border-[var(--line)]">
                 <span>
                   Źródło:{' '}
-                  {transcriptSource === 'youtube_captions'
-                    ? 'napisy YouTube'
-                    : transcriptSource === 'gemini_summary'
-                      ? 'szczegółowy zapis chronologiczny nagrania (bez dosłownego cytowania chronionego przekładu Biblii)'
-                      : 'pełna transkrypcja audio nagrania YouTube'}
+                  {transcriptSource === 'youtube_captions_ai'
+                    ? 'napisy YouTube (korekta AI)'
+                    : transcriptSource === 'youtube_captions_clean'
+                      ? 'napisy YouTube (oczyszczone)'
+                      : transcriptSource === 'youtube_captions'
+                        ? 'napisy YouTube'
+                        : transcriptSource === 'gemini_summary'
+                          ? 'szczegółowy zapis chronologiczny nagrania (bez dosłownego cytowania chronionego przekładu Biblii)'
+                          : 'pełna transkrypcja audio nagrania YouTube'}
                 </span>
                 <div className="flex items-center gap-4 shrink-0">
                   {transcriptSource === 'gemini_summary' && (
