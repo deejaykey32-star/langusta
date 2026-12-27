@@ -19,6 +19,7 @@ import {
   computeCurrentDayNumber,
   getDailyReadings,
   getMaxPlanDays,
+  getOrderedFourYearChapters,
   type PlanMode,
   type PlanTrack,
 } from '../data/readingPlans';
@@ -333,6 +334,27 @@ export function StagesView({
 }: StagesViewProps) {
   const [openSectionId, setOpenSectionId] = useState<string>('mt');
 
+  const sectionYearLabels = useMemo(() => {
+    const ordered = getOrderedFourYearChapters();
+    const map = new Map<string, string>();
+    for (const section of PLAN_SECTIONS) {
+      let minYear = 5;
+      let maxYear = 0;
+      ordered.forEach((ch, idx) => {
+        if (ch.section === section.id) {
+          const yr = Math.floor(idx / 365) + 1;
+          if (yr < minYear) minYear = yr;
+          if (yr > maxYear) maxYear = yr;
+        }
+      });
+      map.set(
+        section.id,
+        minYear === maxYear ? `Rok ${minYear}` : `Rok ${minYear}–${maxYear}`
+      );
+    }
+    return map;
+  }, []);
+
   return (
     <div className="space-y-8">
       <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch pb-6 border-b border-[var(--line)]">
@@ -385,7 +407,7 @@ export function StagesView({
                       {String(section.order).padStart(2, '0')}
                     </span>
                     <span aria-hidden="true">·</span>
-                    <span>Rok {section.yearGroup}</span>
+                    <span>{sectionYearLabels.get(section.id) || `Rok ${section.yearGroup}`}</span>
                     <span aria-hidden="true">·</span>
                     <span className="tabular-nums">{books.length} {books.length === 1 ? 'księga' : books.length < 5 ? 'księgi' : 'ksiąg'}</span>
                   </div>
@@ -596,6 +618,12 @@ export function TracksView({
             </button>
           );
         })}
+      </div>
+
+      {/* Selected track exact range description */}
+      <div className="text-xs text-[var(--ink-secondary)] px-1">
+        <span className="font-semibold text-[var(--ink)]">{activeTrack.name}:</span>{' '}
+        {activeTrack.description}
       </div>
 
       {/* Filter & search bar */}

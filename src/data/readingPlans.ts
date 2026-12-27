@@ -47,43 +47,44 @@ function expandBooks(bookIds: string[]): ChapterRef[] {
  * 4-year plan tracks following the exact 13-stage canonical order
  * (Mt → Dz → Tora → Mk → Listy Pawła → Księgi historyczne → Łk →
  * Reszta listów → Księgi mądrościowe → J → Apokalipsa → Prorockie → Pozostałe),
- * partitioned into 4 balanced tracks of at most 365 chapters each
- * (359 / 284 / 356 / 327 = 1,326 chapters total, 0 split books or stages).
+ * sliced sequentially into 4 × 365 days:
+ * Rok 1: 365 rozdz., Rok 2: 365 rozdz., Rok 3: 365 rozdz., Rok 4: 231 rozdz. (total 1,326).
  */
 export function buildFourYearTracks(): PlanTrack[] {
   const ordered = getOrderedFourYearChapters();
-  const sectionYear = new Map<SectionId, 1 | 2 | 3 | 4>(
-    PLAN_SECTIONS.map((s) => [s.id, s.yearGroup])
-  );
+  const track1 = ordered.slice(0, 365);
+  const track2 = ordered.slice(365, 730);
+  const track3 = ordered.slice(730, 1095);
+  const track4 = ordered.slice(1095);
 
   return [
     {
       id: 1,
-      name: 'Tor 1 (Rok 1) · Mt, Dz, Tora, Mk, Listy Pawła',
-      shortName: 'Rok 1 · Mt–Listy Pawła',
-      description: 'Etapy 1–5: Ew. Mateusza, Dzieje Apostolskie, Tora, Ew. Marka i Listy św. Pawła (359 rozdz.).',
-      chapters: ordered.filter((ch) => sectionYear.get(ch.section) === 1),
+      name: 'Tor 1 · Rok 1 (Dni 1–365)',
+      shortName: 'Tor 1 · Rok 1',
+      description: 'Od Ewangelii Mateusza 1 do Księgi Jozuego 6 (365 rozdziałów — pełny rok).',
+      chapters: track1,
     },
     {
       id: 2,
-      name: 'Tor 2 (Rok 2) · Historyczne, Łk, Reszta listów',
-      shortName: 'Rok 2 · Historia–Listy',
-      description: 'Etapy 6–8: Księgi historyczne, Ew. Łukasza i pozostałe listy apostolskie (284 rozdz.).',
-      chapters: ordered.filter((ch) => sectionYear.get(ch.section) === 2),
+      name: 'Tor 2 · Rok 2 (Dni 1–365)',
+      shortName: 'Tor 2 · Rok 2',
+      description: 'Od Księgi Jozuego 7 do Psalmu 45 (365 rozdziałów — pełny rok).',
+      chapters: track2,
     },
     {
       id: 3,
-      name: 'Tor 3 (Rok 3) · Mądrościowe, Jan, Apokalipsa',
-      shortName: 'Rok 3 · Mądrość–Ap',
-      description: 'Etapy 9–11: Księgi mądrościowe, Ew. Jana i Apokalipsa św. Jana (356 rozdz.).',
-      chapters: ordered.filter((ch) => sectionYear.get(ch.section) === 3),
+      name: 'Tor 3 · Rok 3 (Dni 1–365)',
+      shortName: 'Tor 3 · Rok 3',
+      description: 'Od Psalmu 46 do Księgi Jeremiasza 30 (365 rozdziałów — pełny rok).',
+      chapters: track3,
     },
     {
       id: 4,
-      name: 'Tor 4 (Rok 4) · Prorockie i Pozostałe księgi',
-      shortName: 'Rok 4 · Prorocy–Poz.',
-      description: 'Etapy 12–13: Księgi prorockie i pozostałe księgi deuterokanoniczne (327 rozdz.).',
-      chapters: ordered.filter((ch) => sectionYear.get(ch.section) === 4),
+      name: 'Tor 4 · Rok 4 (Dni 1–231)',
+      shortName: 'Tor 4 · Rok 4',
+      description: 'Od Księgi Jeremiasza 31 do Księgi Barucha 6 (231 rozdziałów — zakończenie planu).',
+      chapters: track4,
     },
   ];
 }

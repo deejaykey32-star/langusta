@@ -135,7 +135,7 @@ export function buildReadingPlanDocDefinition(options: ReadingPlanPdfOptions): a
       {
         text:
           planMode === '4year'
-            ? `Plan 4-letni · 4 tory (Rok 1–4, maks. 365 dni w kolumnie) · ${TOTAL_CHAPTERS} rozdziałów · ${maxDays} wierszy`
+            ? `Plan 4-letni · 4 tory × 365 dni (Rok 1–3 pełne, Rok 4: 231 rozdz.) · ${TOTAL_CHAPTERS} rozdziałów`
             : `Plan roczny · 4 tory równolegle · ${TOTAL_CHAPTERS} rozdziałów · ${maxDays} dni`,
         fontSize: 9,
         color: '#57534e',

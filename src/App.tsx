@@ -64,7 +64,7 @@ export default function App() {
     try {
       await downloadReadingPlanPdf({
         planMode: store.planMode,
-        tracks,
+        tracks: getPlanTracks(store.planMode),
         startDate: store.startDate,
         totalReadCount: store.totalReadCount,
         isChapterRead: store.isChapterRead,
