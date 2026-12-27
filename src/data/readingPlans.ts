@@ -1,4 +1,4 @@
-import { BIBLE_BOOKS, BOOKS_BY_ID, PLAN_SECTIONS, type BibleBook, type SectionId } from './bibleBooks';
+import { BIBLE_BOOKS, PLAN_SECTIONS, type SectionId } from './bibleBooks';
 
 export type PlanMode = '4year' | '1year';
 
@@ -22,25 +22,6 @@ export interface PlanTrack {
 export interface DailyAssignment {
   day: number; // 1-based day index
   readings: (ChapterRef | null)[]; // length 4 (Track 1..4)
-}
-
-function expandBooks(bookIds: string[]): ChapterRef[] {
-  const refs: ChapterRef[] = [];
-  for (const id of bookIds) {
-    const book: BibleBook | undefined = BOOKS_BY_ID[id];
-    if (!book) continue;
-    for (let ch = 1; ch <= book.chapters; ch++) {
-      refs.push({
-        id: `${book.id}_${ch}`,
-        bookId: book.id,
-        bookName: book.name,
-        bookAbbr: book.abbr,
-        section: book.section,
-        chapter: ch,
-      });
-    }
-  }
-  return refs;
 }
 
 /**
@@ -90,47 +71,11 @@ export function buildFourYearTracks(): PlanTrack[] {
 }
 
 /**
- * 1-year plan tracks (4 balanced parallel tracks, 1 chapter per track per day,
- * completing all 73 books within 365 days!).
+ * 1-year plan uses the exact same sequential 365 / 365 / 365 / 231 tracks as the 4-year plan
+ * (read in parallel: 4 chapters per day) so both modes and the exported PDF match 100%.
  */
 export function buildOneYearTracks(): PlanTrack[] {
-  return [
-    {
-      id: 1,
-      name: 'Tor 1 · Tora i Ewangelie',
-      shortName: 'Tor 1 · Tora i Ewang.',
-      description: 'Pięcioksiąg (Rdz–Pwt), cztery Ewangelie, Dzieje i Apokalipsa (326 rozdz.).',
-      chapters: expandBooks(['mt', 'dz', 'rdz', 'wj', 'kpl', 'lb', 'pwt', 'mk', 'lk', 'j', 'ap']),
-    },
-    {
-      id: 2,
-      name: 'Tor 2 · Listy i Księgi historyczne',
-      shortName: 'Tor 2 · Listy i Historia',
-      description: 'Listy Pawła, reszta listów oraz księgi historyczne (360 rozdz.).',
-      chapters: expandBooks([
-        'rz', '1kor', '2kor', 'ga', 'ef', 'flp', 'kol', '1tes', '2tes', '1tm', '2tm', 'tt', 'flm', 'hbr',
-        'joz', 'sdz', 'rt', '1sm', '2sm', '1krl', '2krl', '1krn', '2krn', 'ezd', 'ne',
-        'jk', '1p', '2p', '1j', '2j', '3j', 'jud',
-      ]),
-    },
-    {
-      id: 3,
-      name: 'Tor 3 · Księgi mądrościowe i uzupełniające',
-      shortName: 'Tor 3 · Mądrościowe',
-      description: 'Hiob, Psalmy, Przysłowia, Kohelet, Pnp, Mdr, Syr oraz Tb, Lm, Ba (338 rozdz.).',
-      chapters: expandBooks(['hi', 'ps', 'prz', 'koh', 'pnp', 'mdr', 'syr', 'lm', 'ba', 'tb']),
-    },
-    {
-      id: 4,
-      name: 'Tor 4 · Prorockie i pozostałe',
-      shortName: 'Tor 4 · Prorockie',
-      description: 'Prorocy więksi i mniejsi (Iz–Ml) oraz Jdt, Est, 1–2 Mch (302 rozdz.).',
-      chapters: expandBooks([
-        'iz', 'jr', 'ez', 'dn', 'oz', 'jl', 'am', 'ab', 'jon', 'mi', 'na', 'ha', 'so', 'ag', 'za', 'ml',
-        'est', 'jdt', '1mch', '2mch',
-      ]),
-    },
-  ];
+  return buildFourYearTracks();
 }
 
 export function getPlanTracks(mode: PlanMode): PlanTrack[] {
