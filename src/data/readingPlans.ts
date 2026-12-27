@@ -44,51 +44,46 @@ function expandBooks(bookIds: string[]): ChapterRef[] {
 }
 
 /**
- * 4-year plan tracks (4 parallel tracks, 1 chapter per track per day).
- * Inside the app we also expose the exact 13-stage sequential view matching:
- * Mt → Dz → Tora → Mk → Listy Pawła → Księgi historyczne → Łk →
- * Reszta listów → Księgi mądrościowe → J → Apokalipsa → Prorockie → Pozostałe.
+ * 4-year plan tracks following the exact 13-stage canonical order
+ * (Mt → Dz → Tora → Mk → Listy Pawła → Księgi historyczne → Łk →
+ * Reszta listów → Księgi mądrościowe → J → Apokalipsa → Prorockie → Pozostałe),
+ * partitioned into 4 balanced tracks of at most 365 chapters each
+ * (359 / 284 / 356 / 327 = 1,326 chapters total, 0 split books or stages).
  */
 export function buildFourYearTracks(): PlanTrack[] {
+  const ordered = getOrderedFourYearChapters();
+  const sectionYear = new Map<SectionId, 1 | 2 | 3 | 4>(
+    PLAN_SECTIONS.map((s) => [s.id, s.yearGroup])
+  );
+
   return [
     {
       id: 1,
-      name: 'Tor 1 · Ewangelie i Apokalipsa',
-      shortName: 'Tor 1 · Ewangelie',
-      description: 'Mateusz, Marek, Łukasz, Jan i Apokalipsa św. Jana.',
-      chapters: expandBooks(['mt', 'mk', 'lk', 'j', 'ap']),
+      name: 'Tor 1 (Rok 1) · Mt, Dz, Tora, Mk, Listy Pawła',
+      shortName: 'Rok 1 · Mt–Listy Pawła',
+      description: 'Etapy 1–5: Ew. Mateusza, Dzieje Apostolskie, Tora, Ew. Marka i Listy św. Pawła (359 rozdz.).',
+      chapters: ordered.filter((ch) => sectionYear.get(ch.section) === 1),
     },
     {
       id: 2,
-      name: 'Tor 2 · Dzieje i Listy Apostolskie',
-      shortName: 'Tor 2 · Dzieje i Listy',
-      description: 'Dzieje Apostolskie, Listy św. Pawła i pozostałe listy apostolskie.',
-      chapters: expandBooks([
-        'dz',
-        'rz', '1kor', '2kor', 'ga', 'ef', 'flp', 'kol', '1tes', '2tes', '1tm', '2tm', 'tt', 'flm', 'hbr',
-        'jk', '1p', '2p', '1j', '2j', '3j', 'jud',
-      ]),
+      name: 'Tor 2 (Rok 2) · Historyczne, Łk, Reszta listów',
+      shortName: 'Rok 2 · Historia–Listy',
+      description: 'Etapy 6–8: Księgi historyczne, Ew. Łukasza i pozostałe listy apostolskie (284 rozdz.).',
+      chapters: ordered.filter((ch) => sectionYear.get(ch.section) === 2),
     },
     {
       id: 3,
-      name: 'Tor 3 · Tora i Księgi historyczne',
-      shortName: 'Tor 3 · Tora i Historia',
-      description: 'Pięcioksiąg Mojżesza oraz księgi historyczne Izraela.',
-      chapters: expandBooks([
-        'rdz', 'wj', 'kpl', 'lb', 'pwt',
-        'joz', 'sdz', 'rt', '1sm', '2sm', '1krl', '2krl', '1krn', '2krn', 'ezd', 'ne',
-      ]),
+      name: 'Tor 3 (Rok 3) · Mądrościowe, Jan, Apokalipsa',
+      shortName: 'Rok 3 · Mądrość–Ap',
+      description: 'Etapy 9–11: Księgi mądrościowe, Ew. Jana i Apokalipsa św. Jana (356 rozdz.).',
+      chapters: ordered.filter((ch) => sectionYear.get(ch.section) === 3),
     },
     {
       id: 4,
-      name: 'Tor 4 · Mądrościowe, Prorockie i Pozostałe',
-      shortName: 'Tor 4 · Mądrość i Prorocy',
-      description: 'Księgi mądrościowe, prorocy więksi i mniejsi oraz pozostałe księgi.',
-      chapters: expandBooks([
-        'hi', 'ps', 'prz', 'koh', 'pnp', 'mdr', 'syr',
-        'iz', 'jr', 'ez', 'dn', 'oz', 'jl', 'am', 'ab', 'jon', 'mi', 'na', 'ha', 'so', 'ag', 'za', 'ml',
-        'est', 'lm', 'tb', 'jdt', '1mch', '2mch', 'ba',
-      ]),
+      name: 'Tor 4 (Rok 4) · Prorockie i Pozostałe księgi',
+      shortName: 'Rok 4 · Prorocy–Poz.',
+      description: 'Etapy 12–13: Księgi prorockie i pozostałe księgi deuterokanoniczne (327 rozdz.).',
+      chapters: ordered.filter((ch) => sectionYear.get(ch.section) === 4),
     },
   ];
 }
@@ -110,7 +105,7 @@ export function buildOneYearTracks(): PlanTrack[] {
       id: 2,
       name: 'Tor 2 · Listy i Księgi historyczne',
       shortName: 'Tor 2 · Listy i Historia',
-      description: 'Listy Pawła, reszta listów oraz księgi historyczne (350 rozdz.).',
+      description: 'Listy Pawła, reszta listów oraz księgi historyczne (360 rozdz.).',
       chapters: expandBooks([
         'rz', '1kor', '2kor', 'ga', 'ef', 'flp', 'kol', '1tes', '2tes', '1tm', '2tm', 'tt', 'flm', 'hbr',
         'joz', 'sdz', 'rt', '1sm', '2sm', '1krl', '2krl', '1krn', '2krn', 'ezd', 'ne',
@@ -190,8 +185,8 @@ export function getTodayIso(): string {
 
 /**
  * Builds the 4 daily assignments for a given 1-based day number.
- * For the 4-year plan, we distribute the 1,316 chapters cleanly across 4 parallel tracks;
- * for the 1-year plan, each track completes within 365 days at 1 chapter/day.
+ * For both the 4-year and 1-year plans, all 1,326 chapters are distributed across
+ * 4 tracks of at most 365 chapters each.
  */
 export function getDailyReadings(tracks: PlanTrack[], day: number): DailyAssignment {
   const idx = Math.max(0, day - 1);

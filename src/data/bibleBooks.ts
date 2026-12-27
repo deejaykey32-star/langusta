@@ -81,7 +81,7 @@ export const PLAN_SECTIONS: PlanSectionMeta[] = [
     title: 'Ewangelia według św. Marka',
     shortTitle: 'Ewangelia Marka',
     description: 'Dynamiczna opowieść o czynach Jezusa, uzdrowieniach i drodze Krzyża.',
-    yearGroup: 2,
+    yearGroup: 1,
   },
   {
     id: 'pawel',
@@ -89,7 +89,7 @@ export const PLAN_SECTIONS: PlanSectionMeta[] = [
     title: 'Listy św. Pawła',
     shortTitle: 'Listy Pawła',
     description: 'Od Listu do Rzymian po List do Hebrajczyków — serce teologii apostolskiej.',
-    yearGroup: 2,
+    yearGroup: 1,
   },
   {
     id: 'historyczne',
@@ -105,7 +105,7 @@ export const PLAN_SECTIONS: PlanSectionMeta[] = [
     title: 'Ewangelia według św. Łukasza',
     shortTitle: 'Ewangelia Łukasza',
     description: 'Ewangelia miłosierdzia, modlitwy i spotkań Jezusa z ubogimi.',
-    yearGroup: 3,
+    yearGroup: 2,
   },
   {
     id: 'reszta_listow',
@@ -113,7 +113,7 @@ export const PLAN_SECTIONS: PlanSectionMeta[] = [
     title: 'Pozostałe listy apostolskie',
     shortTitle: 'Reszta listów',
     description: 'Listy powszechne: Jakuba, Piotra, Jana i Judy.',
-    yearGroup: 3,
+    yearGroup: 2,
   },
   {
     id: 'madrosciowe',
@@ -129,7 +129,7 @@ export const PLAN_SECTIONS: PlanSectionMeta[] = [
     title: 'Ewangelia według św. Jana',
     shortTitle: 'Ewangelia Jana',
     description: 'Kontemplacja Słowa, znaki chwały i modlitwa arcykapłańska.',
-    yearGroup: 4,
+    yearGroup: 3,
   },
   {
     id: 'ap',
@@ -137,7 +137,7 @@ export const PLAN_SECTIONS: PlanSectionMeta[] = [
     title: 'Apokalipsa św. Jana',
     shortTitle: 'Apokalipsa',
     description: 'Księga nadziei i zwycięstwa Baranka — powiązana ze „Strasznymi rekolekcjami”.',
-    yearGroup: 4,
+    yearGroup: 3,
   },
   {
     id: 'prorockie',
