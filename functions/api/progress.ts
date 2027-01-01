@@ -1,4 +1,13 @@
-import { Env, isValidIsoDate, jsonResponse, normalizeSyncCode } from './_types';
+import {
+  Env,
+  isValidIsoDate,
+  jsonResponse,
+  normalizeBookId,
+  normalizeChapter,
+  normalizeSelectedDay,
+  normalizeSyncCode,
+  optionsResponse,
+} from './_types';
 
 interface ProfileRow {
   sync_code: string;
@@ -8,6 +17,7 @@ interface ProfileRow {
   start_date: string;
   last_book_id: string;
   last_chapter: number;
+  selected_day: number;
   updated_at: string;
 }
 
@@ -16,9 +26,109 @@ interface ChapterRow {
   chapter: number;
 }
 
+interface NoteRow {
+  book_id: string;
+  chapter: number;
+  note_text: string;
+}
+
+interface CustomItemRow {
+  id: string;
+  title: string;
+  content: string;
+  book_id: string | null;
+  chapter: number | null;
+  is_completed: number;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
 function getTodayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
+
+function mapProfile(profile: ProfileRow | null) {
+  if (!profile) return null;
+  return {
+    planMode: profile.plan_mode === '1year' ? '1year' : '4year',
+    theme: profile.theme === 'dark' ? 'dark' : 'light',
+    translation:
+      profile.translation === 'BW' || profile.translation === 'BG'
+        ? profile.translation
+        : 'UBG18',
+    startDate: profile.start_date,
+    lastBookId: profile.last_book_id,
+    lastChapter: profile.last_chapter,
+    selectedDay: normalizeSelectedDay(profile.selected_day),
+    updatedAt: profile.updated_at,
+  };
+}
+
+function mapItem(row: CustomItemRow) {
+  return {
+    id: row.id,
+    title: row.title,
+    content: row.content || '',
+    bookId: row.book_id ?? null,
+    chapter: typeof row.chapter === 'number' ? row.chapter : null,
+    isCompleted: Boolean(row.is_completed),
+    sortOrder: typeof row.sort_order === 'number' ? row.sort_order : 0,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+async function fetchFullProgress(db: D1Database, syncCode: string) {
+  const [profile, chaptersRes, notesRes, itemsRes] = await Promise.all([
+    db
+      .prepare(
+        'SELECT sync_code, plan_mode, theme, translation, start_date, last_book_id, last_chapter, selected_day, updated_at FROM profiles WHERE sync_code = ?'
+      )
+      .bind(syncCode)
+      .first<ProfileRow>(),
+    db
+      .prepare('SELECT book_id, chapter FROM read_chapters WHERE sync_code = ? ORDER BY book_id, chapter')
+      .bind(syncCode)
+      .all<ChapterRow>(),
+    db
+      .prepare('SELECT book_id, chapter, note_text FROM chapter_notes WHERE sync_code = ? ORDER BY book_id, chapter')
+      .bind(syncCode)
+      .all<NoteRow>(),
+    db
+      .prepare(
+        'SELECT id, title, content, book_id, chapter, is_completed, sort_order, created_at, updated_at FROM custom_items WHERE sync_code = ? ORDER BY sort_order ASC, updated_at DESC'
+      )
+      .bind(syncCode)
+      .all<CustomItemRow>(),
+  ]);
+
+  const books: Record<string, number[]> = {};
+  for (const row of chaptersRes.results || []) {
+    if (!books[row.book_id]) books[row.book_id] = [];
+    books[row.book_id].push(row.chapter);
+  }
+
+  const notes: Record<string, string> = {};
+  for (const row of notesRes.results || []) {
+    if (row.note_text) {
+      notes[`${row.book_id}_${row.chapter}`] = row.note_text;
+    }
+  }
+
+  const items = (itemsRes.results || []).map(mapItem);
+
+  return {
+    exists: Boolean(profile),
+    syncCode,
+    profile: mapProfile(profile),
+    books,
+    notes,
+    items,
+  };
+}
+
+export const onRequestOptions: PagesFunction<Env> = async () => optionsResponse();
 
 // GET /api/progress?code=XXXX
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
@@ -29,43 +139,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   try {
-    const profile = await env.DB.prepare(
-      'SELECT sync_code, plan_mode, theme, translation, start_date, last_book_id, last_chapter, updated_at FROM profiles WHERE sync_code = ?'
-    )
-      .bind(syncCode)
-      .first<ProfileRow>();
-
-    const { results } = await env.DB.prepare(
-      'SELECT book_id, chapter FROM read_chapters WHERE sync_code = ? ORDER BY book_id, chapter'
-    )
-      .bind(syncCode)
-      .all<ChapterRow>();
-
-    const books: Record<string, number[]> = {};
-    for (const row of results || []) {
-      if (!books[row.book_id]) books[row.book_id] = [];
-      books[row.book_id].push(row.chapter);
-    }
-
-    return jsonResponse({
-      exists: Boolean(profile),
-      syncCode,
-      profile: profile
-        ? {
-            planMode: profile.plan_mode === '1year' ? '1year' : '4year',
-            theme: profile.theme === 'dark' ? 'dark' : 'light',
-            translation:
-              profile.translation === 'BW' || profile.translation === 'BG'
-                ? profile.translation
-                : 'UBG18',
-            startDate: profile.start_date,
-            lastBookId: profile.last_book_id,
-            lastChapter: profile.last_chapter,
-            updatedAt: profile.updated_at,
-          }
-        : null,
-      books,
-    });
+    const payload = await fetchFullProgress(env.DB, syncCode);
+    return jsonResponse(payload);
   } catch (err) {
     console.error('GET /api/progress error:', err);
     return jsonResponse({ error: 'Błąd odczytu z bazy danych D1.' }, 500);
@@ -86,21 +161,13 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
     const translation =
       body.translation === 'BW' || body.translation === 'BG' ? body.translation : 'UBG18';
     const startDate = isValidIsoDate(body.startDate) ? body.startDate : getTodayIso();
-    const lastBookId =
-      typeof body.lastBookId === 'string' && /^[a-z0-9]{1,10}$/.test(body.lastBookId)
-        ? body.lastBookId
-        : 'mt';
-    const lastChapter =
-      typeof body.lastChapter === 'number' &&
-      Number.isInteger(body.lastChapter) &&
-      body.lastChapter >= 1 &&
-      body.lastChapter <= 150
-        ? body.lastChapter
-        : 1;
+    const lastBookId = normalizeBookId(body.lastBookId) ?? 'mt';
+    const lastChapter = normalizeChapter(body.lastChapter) ?? 1;
+    const selectedDay = normalizeSelectedDay(body.selectedDay);
 
     await env.DB.prepare(
-      `INSERT INTO profiles (sync_code, plan_mode, theme, translation, start_date, last_book_id, last_chapter, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
+      `INSERT INTO profiles (sync_code, plan_mode, theme, translation, start_date, last_book_id, last_chapter, selected_day, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
        ON CONFLICT(sync_code) DO UPDATE SET
          plan_mode = excluded.plan_mode,
          theme = excluded.theme,
@@ -108,9 +175,10 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
          start_date = excluded.start_date,
          last_book_id = excluded.last_book_id,
          last_chapter = excluded.last_chapter,
+         selected_day = excluded.selected_day,
          updated_at = datetime('now')`
     )
-      .bind(syncCode, planMode, theme, translation, startDate, lastBookId, lastChapter)
+      .bind(syncCode, planMode, theme, translation, startDate, lastBookId, lastChapter, selectedDay)
       .run();
 
     return jsonResponse({ ok: true, syncCode });
@@ -139,84 +207,40 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     const translation =
       p.translation === 'BW' || p.translation === 'BG' ? p.translation : 'UBG18';
     const startDate = isValidIsoDate(p.startDate) ? p.startDate : getTodayIso();
-    const lastBookId =
-      typeof p.lastBookId === 'string' && /^[a-z0-9]{1,10}$/.test(p.lastBookId)
-        ? p.lastBookId
-        : 'mt';
-    const lastChapter =
-      typeof p.lastChapter === 'number' &&
-      Number.isInteger(p.lastChapter) &&
-      p.lastChapter >= 1 &&
-      p.lastChapter <= 150
-        ? p.lastChapter
-        : 1;
+    const lastBookId = normalizeBookId(p.lastBookId) ?? 'mt';
+    const lastChapter = normalizeChapter(p.lastChapter) ?? 1;
+    const selectedDay = normalizeSelectedDay(p.selectedDay);
 
-    // Ensure profile exists (preserve existing remote profile if already present)
     await env.DB.prepare(
-      `INSERT OR IGNORE INTO profiles (sync_code, plan_mode, theme, translation, start_date, last_book_id, last_chapter)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
+      `INSERT OR IGNORE INTO profiles (sync_code, plan_mode, theme, translation, start_date, last_book_id, last_chapter, selected_day)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     )
-      .bind(syncCode, planMode, theme, translation, startDate, lastBookId, lastChapter)
+      .bind(syncCode, planMode, theme, translation, startDate, lastBookId, lastChapter, selectedDay)
       .run();
 
-    // Merge local chapters into D1 in batches
     const booksObj = body.books && typeof body.books === 'object' ? body.books : {};
     const statements: D1PreparedStatement[] = [];
-    for (const [bookId, chapters] of Object.entries(booksObj)) {
-      if (!/^[a-z0-9]{1,10}$/.test(bookId) || !Array.isArray(chapters)) continue;
+    for (const [bookIdRaw, chapters] of Object.entries(booksObj)) {
+      const bookId = normalizeBookId(bookIdRaw);
+      if (!bookId || !Array.isArray(chapters)) continue;
       for (const ch of chapters) {
-        if (typeof ch === 'number' && Number.isInteger(ch) && ch >= 1 && ch <= 150) {
+        const chapter = normalizeChapter(ch);
+        if (chapter !== null) {
           statements.push(
             env.DB.prepare(
               'INSERT OR IGNORE INTO read_chapters (sync_code, book_id, chapter) VALUES (?, ?, ?)'
-            ).bind(syncCode, bookId, ch)
+            ).bind(syncCode, bookId, chapter)
           );
         }
       }
     }
 
-    // D1 batch in chunks of 100
     for (let i = 0; i < statements.length; i += 100) {
       await env.DB.batch(statements.slice(i, i + 100));
     }
 
-    const profile = await env.DB.prepare(
-      'SELECT sync_code, plan_mode, theme, translation, start_date, last_book_id, last_chapter, updated_at FROM profiles WHERE sync_code = ?'
-    )
-      .bind(syncCode)
-      .first<ProfileRow>();
-
-    const { results } = await env.DB.prepare(
-      'SELECT book_id, chapter FROM read_chapters WHERE sync_code = ? ORDER BY book_id, chapter'
-    )
-      .bind(syncCode)
-      .all<ChapterRow>();
-
-    const mergedBooks: Record<string, number[]> = {};
-    for (const row of results || []) {
-      if (!mergedBooks[row.book_id]) mergedBooks[row.book_id] = [];
-      mergedBooks[row.book_id].push(row.chapter);
-    }
-
-    return jsonResponse({
-      ok: true,
-      syncCode,
-      profile: profile
-        ? {
-            planMode: profile.plan_mode === '1year' ? '1year' : '4year',
-            theme: profile.theme === 'dark' ? 'dark' : 'light',
-            translation:
-              profile.translation === 'BW' || profile.translation === 'BG'
-                ? profile.translation
-                : 'UBG18',
-            startDate: profile.start_date,
-            lastBookId: profile.last_book_id,
-            lastChapter: profile.last_chapter,
-            updatedAt: profile.updated_at,
-          }
-        : null,
-      books: mergedBooks,
-    });
+    const payload = await fetchFullProgress(env.DB, syncCode);
+    return jsonResponse({ ok: true, ...payload });
   } catch (err) {
     console.error('POST /api/progress error:', err);
     return jsonResponse({ error: 'Błąd synchronizacji z bazą danych D1.' }, 500);

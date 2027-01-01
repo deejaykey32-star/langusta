@@ -6,6 +6,9 @@ import {
   ExternalLink,
   Loader2,
   Play,
+  Save,
+  StickyNote,
+  Trash2,
 } from 'lucide-react';
 import { BOOKS_BY_ID, PLAN_SECTIONS } from '../data/bibleBooks';
 import { getCuratedRelatedVideos, VERIFIED_READING_VIDEOS } from '../data/relatedSeries';
@@ -43,9 +46,11 @@ interface ChapterReaderProps {
   bookId: string;
   chapter: number;
   isRead: boolean;
+  noteText: string;
   translation: TranslationCode;
   orderedChapters: ChapterRef[];
   onToggleRead: (bookId: string, chapter: number) => void;
+  onSaveNote: (bookId: string, chapter: number, noteText: string) => Promise<boolean>;
   onTranslationChange: (code: TranslationCode) => void;
   onSelectChapter: (bookId: string, chapter: number) => void;
   onBackToPlan: () => void;
@@ -55,9 +60,11 @@ export function ChapterReader({
   bookId,
   chapter,
   isRead,
+  noteText,
   translation,
   orderedChapters,
   onToggleRead,
+  onSaveNote,
   onTranslationChange,
   onSelectChapter,
   onBackToPlan,
@@ -84,6 +91,28 @@ export function ChapterReader({
     isPlaying: false,
     playbackRate: 1,
   });
+
+  const [noteDraft, setNoteDraft] = useState(noteText);
+  const [noteSaving, setNoteSaving] = useState(false);
+  const [noteSavedNotice, setNoteSavedNotice] = useState(false);
+
+  useEffect(() => {
+    setNoteDraft(noteText);
+    setNoteSavedNotice(false);
+  }, [bookId, chapter, noteText]);
+
+  const handleSaveChapterNote = async () => {
+    setNoteSaving(true);
+    try {
+      const ok = await onSaveNote(bookId, chapter, noteDraft);
+      if (ok) {
+        setNoteSavedNotice(true);
+        setTimeout(() => setNoteSavedNotice(false), 2500);
+      }
+    } finally {
+      setNoteSaving(false);
+    }
+  };
 
   const [transcriptSegments, setTranscriptSegments] = useState<TranscriptSegment[]>([]);
   const [transcriptAvailable, setTranscriptAvailable] = useState(false);
@@ -695,6 +724,60 @@ export function ChapterReader({
           )}
         </aside>
       </div>
+
+      {/* Editable Chapter Note (Cloudflare D1) */}
+      <section className="border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-semibold text-[var(--ink)]">
+            <StickyNote className="w-4 h-4 text-[var(--accent)]" />
+            <span>Notatka do rozdziału (zapisywana w Cloudflare D1)</span>
+          </div>
+          {noteSavedNotice && (
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600">
+              <Check className="w-3.5 h-3.5" />
+              Zapisano w D1
+            </span>
+          )}
+        </div>
+        <textarea
+          rows={3}
+          value={noteDraft}
+          onChange={(e) => setNoteDraft(e.target.value)}
+          maxLength={4000}
+          placeholder={`Zapisz refleksję, pytanie lub modlitwę do ${book.name} ${chapter}…`}
+          className="w-full rounded-md border border-[var(--line)] bg-[var(--canvas)] px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={noteSaving}
+            onClick={() => void handleSaveChapterNote()}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[var(--ink)] text-[var(--surface)] rounded-md hover:opacity-90 disabled:opacity-50 cursor-pointer"
+          >
+            <Save className="w-3.5 h-3.5" />
+            {noteSaving ? 'Zapisywanie…' : 'Zapisz notatkę w D1'}
+          </button>
+          {noteText && (
+            <button
+              type="button"
+              disabled={noteSaving}
+              onClick={async () => {
+                setNoteSaving(true);
+                try {
+                  await onSaveNote(bookId, chapter, '');
+                  setNoteDraft('');
+                } finally {
+                  setNoteSaving(false);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[var(--line)] text-rose-600 dark:text-rose-400 rounded-md hover:bg-[var(--surface-muted)] cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Wyczyść notatkę
+            </button>
+          )}
+        </div>
+      </section>
 
       {/* Synced Verbatim Transcript & Karaoke Bible Text */}
       <KaraokeBibleText

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Check, Cloud, Copy, Moon, RefreshCw, Sun, X } from 'lucide-react';
-import { useReadingStore } from './hooks/useReadingStore';
+import { DEFAULT_SYNC_CODE, useReadingStore } from './hooks/useReadingStore';
 import {
   computeCurrentDayNumber,
   getMaxPlanDays,
@@ -27,9 +27,7 @@ export default function App() {
   const tracks = useMemo(() => getPlanTracks(store.planMode), [store.planMode]);
   const orderedChapters = useMemo(() => getOrderedFourYearChapters(), []);
   const maxDays = useMemo(() => getMaxPlanDays(tracks), [tracks]);
-  const [selectedDay, setSelectedDay] = useState<number>(() =>
-    computeCurrentDayNumber(store.startDate, maxDays)
-  );
+  const selectedDay = Math.min(maxDays, Math.max(1, store.selectedDay));
 
   const openChapter = (bookId: string, chapter: number) => {
     setActiveBookId(bookId);
@@ -189,6 +187,9 @@ export default function App() {
 
         {view === 'today' && (
           <TodayView
+            syncCode={store.syncCode}
+            cloudConnected={store.cloudConnected}
+            isSyncing={store.isSyncing}
             planMode={store.planMode}
             tracks={tracks}
             startDate={store.startDate}
@@ -196,16 +197,23 @@ export default function App() {
             totalReadCount={store.totalReadCount}
             isChapterRead={store.isChapterRead}
             onToggleRead={(b, c) => void store.toggleChapterRead(b, c)}
+            onBatchSetRead={(updates) => void store.setChaptersReadBatch(updates)}
+            getChapterNote={store.getChapterNote}
+            onSaveNote={store.saveChapterNote}
+            customItems={store.customItems}
+            onSaveCustomItem={store.saveCustomItem}
+            onToggleCustomItem={(id) => void store.toggleCustomItem(id)}
+            onDeleteCustomItem={(id) => void store.deleteCustomItem(id)}
             onOpenChapter={openChapter}
-            onDayChange={setSelectedDay}
+            onDayChange={store.setSelectedDay}
             onStartDateChange={(iso) => {
               store.setStartDate(iso);
-              setSelectedDay(computeCurrentDayNumber(iso, maxDays));
+              store.setSelectedDay(computeCurrentDayNumber(iso, maxDays));
             }}
             onSwitchPlan={(mode) => {
               store.setPlanMode(mode);
               const nextMax = getMaxPlanDays(getPlanTracks(mode));
-              setSelectedDay(computeCurrentDayNumber(store.startDate, nextMax));
+              store.setSelectedDay(computeCurrentDayNumber(store.startDate, nextMax));
             }}
             onGoToStages={() => setView('stages')}
             onDownloadPdf={() => void handleDownloadPdf()}
@@ -217,6 +225,7 @@ export default function App() {
           <StagesView
             isChapterRead={store.isChapterRead}
             onToggleRead={(b, c) => void store.toggleChapterRead(b, c)}
+            onBatchSetRead={(updates) => void store.setChaptersReadBatch(updates)}
             onOpenChapter={openChapter}
           />
         )}
@@ -226,12 +235,14 @@ export default function App() {
             planMode={store.planMode}
             tracks={tracks}
             isChapterRead={store.isChapterRead}
+            getChapterNote={store.getChapterNote}
             onToggleRead={(b, c) => void store.toggleChapterRead(b, c)}
+            onBatchSetRead={(updates) => void store.setChaptersReadBatch(updates)}
             onOpenChapter={openChapter}
             onSwitchPlan={(mode) => {
               store.setPlanMode(mode);
               const nextMax = getMaxPlanDays(getPlanTracks(mode));
-              setSelectedDay(computeCurrentDayNumber(store.startDate, nextMax));
+              store.setSelectedDay(computeCurrentDayNumber(store.startDate, nextMax));
             }}
             onDownloadPdf={() => void handleDownloadPdf()}
             isGeneratingPdf={isGeneratingPdf}
@@ -243,9 +254,11 @@ export default function App() {
             bookId={activeBookId}
             chapter={activeChapter}
             isRead={store.isChapterRead(activeBookId, activeChapter)}
+            noteText={store.getChapterNote(activeBookId, activeChapter)}
             translation={store.translation}
             orderedChapters={orderedChapters}
             onToggleRead={(b, c) => void store.toggleChapterRead(b, c)}
+            onSaveNote={store.saveChapterNote}
             onTranslationChange={store.setTranslation}
             onSelectChapter={openChapter}
             onBackToPlan={() => setView('today')}
@@ -280,9 +293,27 @@ export default function App() {
             </div>
 
             <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
-              Twój postęp czytania Biblii zapisuje się automatycznie w darmowej bazie danych
-              Cloudflare D1. Aby zsynchronizować postęp na innym urządzeniu, wpisz tam poniższy kod:
+              Twój postęp czytania, notatki do rozdziałów oraz własne elementy zapisują się
+              automatycznie i na stałe w bazie <strong>Cloudflare D1 (langusta-db)</strong> pod
+              stałym profilem <span className="font-mono font-semibold">{DEFAULT_SYNC_CODE}</span>{' '}
+              (wspólnym dla widokinaraj.pl i langusta.pages.dev). Możesz też przełączyć się na
+              własny kod profilu.
             </p>
+
+            <div className="grid grid-cols-3 gap-2 text-center text-xs">
+              <div className="rounded border border-[var(--line)] bg-[var(--surface-muted)] p-2">
+                <div className="font-semibold text-[var(--ink)] tabular-nums">{store.totalReadCount}</div>
+                <div className="text-[10px] text-[var(--ink-muted)]">Rozdziały</div>
+              </div>
+              <div className="rounded border border-[var(--line)] bg-[var(--surface-muted)] p-2">
+                <div className="font-semibold text-[var(--ink)] tabular-nums">{store.notesCount}</div>
+                <div className="text-[10px] text-[var(--ink-muted)]">Notatki</div>
+              </div>
+              <div className="rounded border border-[var(--line)] bg-[var(--surface-muted)] p-2">
+                <div className="font-semibold text-[var(--ink)] tabular-nums">{store.customItems.length}</div>
+                <div className="text-[10px] text-[var(--ink-muted)]">Elementy</div>
+              </div>
+            </div>
 
             <div className="flex items-center justify-between gap-2 rounded-md border-2 border-[var(--accent)] bg-[var(--surface-muted)] px-3 py-2.5">
               <input
@@ -301,6 +332,26 @@ export default function App() {
                 {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
                 {copied ? 'Skopiowano' : 'Kopiuj'}
               </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void store.refreshFromCloud()}
+                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-muted)] cursor-pointer"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${store.isSyncing ? 'animate-spin' : ''}`} />
+                Odśwież z D1
+              </button>
+              {store.syncCode !== DEFAULT_SYNC_CODE && (
+                <button
+                  type="button"
+                  onClick={() => store.resetToDefaultSyncCode()}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] hover:opacity-90 cursor-pointer"
+                >
+                  Wróć do {DEFAULT_SYNC_CODE}
+                </button>
+              )}
             </div>
 
             <form onSubmit={(e) => void handleApplySyncCode(e)} className="space-y-2.5 pt-2 border-t border-[var(--line)]">
@@ -343,6 +394,14 @@ export default function App() {
             >
               Motyw: {store.theme === 'dark' ? 'ciemny' : 'jasny'}
             </button>
+            <a
+              href="https://widokinaraj.pl/szlaki-biblijne"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-[var(--ink)] transition-colors"
+            >
+              Szlaki Biblijne
+            </a>
             <a
               href="https://www.youtube.com/@Langustanapalmie"
               target="_blank"

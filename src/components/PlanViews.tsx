@@ -6,9 +6,16 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Cloud,
   FileDown,
   Loader2,
+  Pencil,
+  Plus,
+  Save,
   Search,
+  StickyNote,
+  Trash2,
+  X,
 } from 'lucide-react';
 import {
   BIBLE_BOOKS,
@@ -23,8 +30,16 @@ import {
   type PlanMode,
   type PlanTrack,
 } from '../data/readingPlans';
+import type {
+  BatchChapterUpdate,
+  CustomPlanItem,
+  CustomPlanItemDraft,
+} from '../hooks/useReadingStore';
 
 interface TodayViewProps {
+  syncCode: string;
+  cloudConnected: boolean;
+  isSyncing: boolean;
   planMode: PlanMode;
   tracks: PlanTrack[];
   startDate: string;
@@ -32,6 +47,13 @@ interface TodayViewProps {
   totalReadCount: number;
   isChapterRead: (bookId: string, chapter: number) => boolean;
   onToggleRead: (bookId: string, chapter: number) => void;
+  onBatchSetRead: (updates: BatchChapterUpdate[]) => void;
+  getChapterNote: (bookId: string, chapter: number) => string;
+  onSaveNote: (bookId: string, chapter: number, noteText: string) => Promise<boolean>;
+  customItems: CustomPlanItem[];
+  onSaveCustomItem: (draft: CustomPlanItemDraft) => Promise<CustomPlanItem | null>;
+  onToggleCustomItem: (id: string) => void;
+  onDeleteCustomItem: (id: string) => void;
   onOpenChapter: (bookId: string, chapter: number) => void;
   onDayChange: (day: number) => void;
   onStartDateChange: (iso: string) => void;
@@ -42,6 +64,9 @@ interface TodayViewProps {
 }
 
 export function TodayView({
+  syncCode,
+  cloudConnected,
+  isSyncing,
   planMode,
   tracks,
   startDate,
@@ -49,6 +74,13 @@ export function TodayView({
   totalReadCount,
   isChapterRead,
   onToggleRead,
+  onBatchSetRead,
+  getChapterNote,
+  onSaveNote,
+  customItems,
+  onSaveCustomItem,
+  onToggleCustomItem,
+  onDeleteCustomItem,
   onOpenChapter,
   onDayChange,
   onStartDateChange,
@@ -61,10 +93,111 @@ export function TodayView({
   const todayIndex = computeCurrentDayNumber(startDate, maxDays);
   const assignment = getDailyReadings(tracks, selectedDay);
   const overallPercent = Math.round((totalReadCount / TOTAL_CHAPTERS) * 100);
-  const dayCompletedCount = assignment.readings.filter(
-    (r) => r && isChapterRead(r.bookId, r.chapter)
+  const dayReadings = assignment.readings.filter(
+    (r): r is NonNullable<typeof r> => Boolean(r)
+  );
+  const dayCompletedCount = dayReadings.filter((r) =>
+    isChapterRead(r.bookId, r.chapter)
   ).length;
-  const dayAvailableCount = assignment.readings.filter(Boolean).length;
+  const dayAvailableCount = dayReadings.length;
+
+  // Inline note editing on track cards
+  const [editingNoteKey, setEditingNoteKey] = useState<string | null>(null);
+  const [noteDraft, setNoteDraft] = useState('');
+  const [savingNoteKey, setSavingNoteKey] = useState<string | null>(null);
+
+  // Editable custom items saved in Cloudflare D1
+  const [newItemTitle, setNewItemTitle] = useState('');
+  const [newItemContent, setNewItemContent] = useState('');
+  const [addingItem, setAddingItem] = useState(false);
+
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [editItemTitle, setEditItemTitle] = useState('');
+  const [editItemContent, setEditItemContent] = useState('');
+  const [savingItemId, setSavingItemId] = useState<string | null>(null);
+
+  const handleOpenNoteEditor = (bookId: string, chapter: number) => {
+    const key = `${bookId}_${chapter}`;
+    if (editingNoteKey === key) {
+      setEditingNoteKey(null);
+      setNoteDraft('');
+      return;
+    }
+    setEditingNoteKey(key);
+    setNoteDraft(getChapterNote(bookId, chapter));
+  };
+
+  const handleSaveCardNote = async (bookId: string, chapter: number) => {
+    const key = `${bookId}_${chapter}`;
+    setSavingNoteKey(key);
+    try {
+      await onSaveNote(bookId, chapter, noteDraft);
+      setEditingNoteKey(null);
+    } finally {
+      setSavingNoteKey(null);
+    }
+  };
+
+  const handleDeleteCardNote = async (bookId: string, chapter: number) => {
+    const key = `${bookId}_${chapter}`;
+    setSavingNoteKey(key);
+    try {
+      await onSaveNote(bookId, chapter, '');
+      setNoteDraft('');
+      setEditingNoteKey(null);
+    } finally {
+      setSavingNoteKey(null);
+    }
+  };
+
+  const handleMarkDay = (read: boolean) => {
+    const updates: BatchChapterUpdate[] = dayReadings.map((r) => ({
+      bookId: r.bookId,
+      chapter: r.chapter,
+      read,
+    }));
+    if (updates.length > 0) {
+      onBatchSetRead(updates);
+    }
+  };
+
+  const handleAddItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newItemTitle.trim()) return;
+    setAddingItem(true);
+    try {
+      await onSaveCustomItem({
+        title: newItemTitle.trim(),
+        content: newItemContent.trim(),
+        isCompleted: false,
+      });
+      setNewItemTitle('');
+      setNewItemContent('');
+    } finally {
+      setAddingItem(false);
+    }
+  };
+
+  const startEditItem = (item: CustomPlanItem) => {
+    setEditingItemId(item.id);
+    setEditItemTitle(item.title);
+    setEditItemContent(item.content);
+  };
+
+  const handleSaveEditedItem = async (item: CustomPlanItem) => {
+    if (!editItemTitle.trim()) return;
+    setSavingItemId(item.id);
+    try {
+      await onSaveCustomItem({
+        ...item,
+        title: editItemTitle.trim(),
+        content: editItemContent.trim(),
+      });
+      setEditingItemId(null);
+    } finally {
+      setSavingItemId(null);
+    }
+  };
 
   return (
     <div className="space-y-12">
@@ -78,6 +211,19 @@ export function TodayView({
               <span>4 tory równolegle</span>
               <span aria-hidden="true">·</span>
               <span>1 rozdział dziennie na tor</span>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1 text-[var(--ink-secondary)]">
+                <Cloud
+                  className={`w-3.5 h-3.5 ${
+                    cloudConnected ? 'text-emerald-600' : 'text-[var(--ink-muted)]'
+                  }`}
+                />
+                {isSyncing
+                  ? 'Zapisywanie w D1…'
+                  : cloudConnected
+                  ? `D1: ${syncCode}`
+                  : 'Tryb lokalny'}
+              </span>
             </div>
 
             <h1 className="font-display text-4xl md:text-5xl font-semibold tracking-tight text-[var(--ink)] leading-[1.1] text-balance">
@@ -86,8 +232,9 @@ export function TodayView({
 
             <p className="text-[15px] text-[var(--ink-secondary)] leading-relaxed max-w-xl">
               Każdy rozdział ma podpięty odcinek z kanału Langusta na Palmie, powiązane serie
-              rekolekcyjne (m.in. Straszne rekolekcje dla Apokalipsy, Pachnidła, Mleko i miód)
-              oraz tekst Biblii z podświetlaniem litera po literze.
+              rekolekcyjne (m.in. Straszne rekolekcje dla Apokalipsy, Pachnidła, Mleko i miód),
+              tekst Biblii z podświetlaniem litera po literze oraz trwały zapis postępów i notatek
+              w bazie Cloudflare D1.
             </p>
           </div>
 
@@ -208,7 +355,29 @@ export function TodayView({
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {dayAvailableCount > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleMarkDay(true)}
+                  disabled={dayCompletedCount === dayAvailableCount}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)] hover:opacity-90 disabled:opacity-40 rounded-md transition-opacity cursor-pointer whitespace-nowrap"
+                >
+                  <Check className="w-3.5 h-3.5 text-[var(--accent)]" />
+                  Zaznacz cały dzień
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleMarkDay(false)}
+                  disabled={dayCompletedCount === 0}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-[var(--line)] bg-[var(--surface)] text-[var(--ink-secondary)] hover:text-[var(--ink)] disabled:opacity-40 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Odznacz dzień
+                </button>
+              </>
+            )}
+
             <button
               type="button"
               disabled={selectedDay <= 1}
@@ -241,6 +410,9 @@ export function TodayView({
           {tracks.map((track, idx) => {
             const ref = assignment.readings[idx];
             const read = ref ? isChapterRead(ref.bookId, ref.chapter) : false;
+            const noteKey = ref ? `${ref.bookId}_${ref.chapter}` : '';
+            const savedNote = ref ? getChapterNote(ref.bookId, ref.chapter) : '';
+            const isEditingNote = Boolean(ref && editingNoteKey === noteKey);
             const trackCompleted = track.chapters.filter((c) =>
               isChapterRead(c.bookId, c.chapter)
             ).length;
@@ -249,7 +421,7 @@ export function TodayView({
             return (
               <div
                 key={track.id}
-                className="border border-[var(--line)] bg-[var(--surface)] p-6 flex flex-col justify-between gap-6"
+                className="border border-[var(--line)] bg-[var(--surface)] p-6 flex flex-col justify-between gap-5"
               >
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
@@ -268,13 +440,64 @@ export function TodayView({
                   </div>
 
                   {ref ? (
-                    <div className="pt-2 space-y-1">
+                    <div className="pt-2 space-y-2">
                       <h3 className="font-display text-2xl font-semibold text-[var(--ink)]">
                         {ref.bookName} {ref.chapter}
                       </h3>
                       <p className="text-xs text-[var(--ink-muted)] leading-relaxed">
                         {track.description}
                       </p>
+
+                      {savedNote && !isEditingNote && (
+                        <div className="mt-2 rounded border border-[var(--line)] bg-[var(--surface-muted)]/60 px-3 py-2 text-xs text-[var(--ink-secondary)] leading-relaxed whitespace-pre-wrap">
+                          <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)] mb-1">
+                            <StickyNote className="w-3 h-3" />
+                            Notatka zapisana w D1
+                          </div>
+                          {savedNote}
+                        </div>
+                      )}
+
+                      {isEditingNote && (
+                        <div className="mt-2 space-y-2">
+                          <textarea
+                            rows={3}
+                            value={noteDraft}
+                            onChange={(e) => setNoteDraft(e.target.value)}
+                            placeholder="Zapisz myśl, intencję lub komentarz do tego rozdziału…"
+                            className="w-full rounded-md border border-[var(--accent)] bg-[var(--canvas)] px-3 py-2 text-xs text-[var(--ink)] focus:outline-none"
+                          />
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={savingNoteKey === noteKey}
+                              onClick={() => void handleSaveCardNote(ref.bookId, ref.chapter)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[var(--ink)] text-[var(--surface)] rounded-md hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                            >
+                              <Save className="w-3 h-3" />
+                              {savingNoteKey === noteKey ? 'Zapisywanie…' : 'Zapisz w D1'}
+                            </button>
+                            {savedNote && (
+                              <button
+                                type="button"
+                                disabled={savingNoteKey === noteKey}
+                                onClick={() => void handleDeleteCardNote(ref.bookId, ref.chapter)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border border-[var(--line)] text-rose-600 dark:text-rose-400 rounded-md hover:bg-[var(--surface-muted)] cursor-pointer"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                Usuń
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setEditingNoteKey(null)}
+                              className="px-2.5 py-1.5 text-xs text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer"
+                            >
+                              Anuluj
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div className="pt-2 space-y-1">
@@ -289,7 +512,7 @@ export function TodayView({
                 </div>
 
                 {ref && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[var(--line)]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-[var(--line)]">
                     <button
                       type="button"
                       onClick={() => onOpenChapter(ref.bookId, ref.chapter)}
@@ -298,23 +521,200 @@ export function TodayView({
                       <BookOpen className="w-3.5 h-3.5" />
                       Czytaj i słuchaj
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => onToggleRead(ref.bookId, ref.chapter)}
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                        read
-                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                          : 'border-[var(--line)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
-                      }`}
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                      {read ? 'Przeczytany' : 'Zaznacz'}
-                    </button>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenNoteEditor(ref.bookId, ref.chapter)}
+                        className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium border border-[var(--line)] text-[var(--ink-secondary)] hover:text-[var(--ink)] rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                        title="Dodaj lub edytuj notatkę zapisaną w Cloudflare D1"
+                      >
+                        <StickyNote className="w-3.5 h-3.5" />
+                        {savedNote ? 'Edytuj notatkę' : 'Notatka'}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onToggleRead(ref.bookId, ref.chapter)}
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                          read
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                            : 'border-[var(--line)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+                        }`}
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        {read ? 'Przeczytany' : 'Zaznacz'}
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
             );
           })}
+        </div>
+      </section>
+
+      {/* Persistent Editable Custom Items (Cloudflare D1) */}
+      <section className="space-y-5 border-t border-[var(--line)] pt-10">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h2 className="font-display text-2xl font-semibold text-[var(--ink)]">
+              Zapisane elementy i notatki planu (Cloudflare D1)
+            </h2>
+            <p className="text-xs text-[var(--ink-muted)] mt-1">
+              Dodawaj własne postanowienia, zadania, intencje i notatki. Każdy wpis jest trwale
+              zapisywany w bazie Cloudflare D1 (<span className="font-mono">{syncCode}</span>) z możliwością późniejszej edycji i oznaczania.
+            </p>
+          </div>
+          <span className="text-xs text-[var(--ink-muted)] tabular-nums">
+            {customItems.length}{' '}
+            {customItems.length === 1
+              ? 'element'
+              : customItems.length >= 2 && customItems.length <= 4
+              ? 'elementy'
+              : 'elementów'}
+          </span>
+        </div>
+
+        {/* Add new item form */}
+        <form
+          onSubmit={(e) => void handleAddItem(e)}
+          className="border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5 space-y-3"
+        >
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+            <input
+              type="text"
+              value={newItemTitle}
+              onChange={(e) => setNewItemTitle(e.target.value)}
+              placeholder="Tytuł nowego elementu (np. Powtórzyć Ewangelię Mateusza, Intencja tygodnia…)"
+              maxLength={200}
+              className="md:col-span-5 rounded-md border border-[var(--line)] bg-[var(--canvas)] px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+            />
+            <input
+              type="text"
+              value={newItemContent}
+              onChange={(e) => setNewItemContent(e.target.value)}
+              placeholder="Opis lub notatka (opcjonalnie)…"
+              maxLength={4000}
+              className="md:col-span-5 rounded-md border border-[var(--line)] bg-[var(--canvas)] px-3 py-2 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+            />
+            <button
+              type="submit"
+              disabled={addingItem || !newItemTitle.trim()}
+              className="md:col-span-2 inline-flex items-center justify-center gap-1.5 rounded-md bg-[var(--ink)] px-4 py-2 text-xs font-medium text-[var(--surface)] hover:opacity-90 disabled:opacity-40 transition-opacity cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {addingItem ? 'Zapis…' : 'Dodaj do D1'}
+            </button>
+          </div>
+        </form>
+
+        {/* Saved items list */}
+        <div className="divide-y divide-[var(--line)] border-y border-[var(--line)]">
+          {customItems.length === 0 ? (
+            <div className="py-6 text-center text-xs text-[var(--ink-muted)]">
+              Brak własnych elementów. Dodaj pierwszy wpis powyżej — zostanie zapisany na stałe w Cloudflare D1.
+            </div>
+          ) : (
+            customItems.map((item) => {
+              const isEditing = editingItemId === item.id;
+              return (
+                <div key={item.id} className="py-4 px-2 flex flex-col gap-3">
+                  {isEditing ? (
+                    <div className="space-y-2.5">
+                      <input
+                        type="text"
+                        value={editItemTitle}
+                        onChange={(e) => setEditItemTitle(e.target.value)}
+                        maxLength={200}
+                        className="w-full rounded-md border border-[var(--accent)] bg-[var(--canvas)] px-3 py-2 text-sm font-medium text-[var(--ink)] focus:outline-none"
+                      />
+                      <textarea
+                        rows={3}
+                        value={editItemContent}
+                        onChange={(e) => setEditItemContent(e.target.value)}
+                        maxLength={4000}
+                        placeholder="Opis lub notatka…"
+                        className="w-full rounded-md border border-[var(--line)] bg-[var(--canvas)] px-3 py-2 text-xs text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={savingItemId === item.id || !editItemTitle.trim()}
+                          onClick={() => void handleSaveEditedItem(item)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[var(--ink)] text-[var(--surface)] rounded-md hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                        >
+                          <Save className="w-3.5 h-3.5" />
+                          {savingItemId === item.id ? 'Zapisywanie…' : 'Zapisz zmiany'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingItemId(null)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs border border-[var(--line)] text-[var(--ink-secondary)] rounded-md hover:bg-[var(--surface-muted)] cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          Anuluj
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div className="flex items-start gap-3 min-w-0 flex-1">
+                        <button
+                          type="button"
+                          onClick={() => onToggleCustomItem(item.id)}
+                          aria-label={item.isCompleted ? 'Oznacz jako nieukończone' : 'Oznacz jako ukończone'}
+                          className={`mt-0.5 w-5 h-5 rounded border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                            item.isCompleted
+                              ? 'border-[var(--accent)] bg-[var(--accent)] text-white dark:text-[#11100E]'
+                              : 'border-[var(--line)] bg-[var(--surface)] hover:border-[var(--ink-muted)]'
+                          }`}
+                        >
+                          {item.isCompleted && <Check className="w-3.5 h-3.5" />}
+                        </button>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div
+                            className={`text-sm font-medium ${
+                              item.isCompleted
+                                ? 'line-through text-[var(--ink-muted)]'
+                                : 'text-[var(--ink)]'
+                            }`}
+                          >
+                            {item.title}
+                          </div>
+                          {item.content && (
+                            <p className="text-xs text-[var(--ink-secondary)] whitespace-pre-wrap leading-relaxed">
+                              {item.content}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => startEditItem(item)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs border border-[var(--line)] text-[var(--ink-secondary)] hover:text-[var(--ink)] rounded-md transition-colors cursor-pointer"
+                          title="Edytuj element"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          Edytuj
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteCustomItem(item.id)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs border border-[var(--line)] text-rose-600 dark:text-rose-400 hover:bg-[var(--surface-muted)] rounded-md transition-colors cursor-pointer"
+                          title="Usuń element z D1"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
         </div>
       </section>
     </div>
@@ -324,15 +724,18 @@ export function TodayView({
 interface StagesViewProps {
   isChapterRead: (bookId: string, chapter: number) => boolean;
   onToggleRead: (bookId: string, chapter: number) => void;
+  onBatchSetRead: (updates: BatchChapterUpdate[]) => void;
   onOpenChapter: (bookId: string, chapter: number) => void;
 }
 
 export function StagesView({
   isChapterRead,
   onToggleRead,
+  onBatchSetRead,
   onOpenChapter,
 }: StagesViewProps) {
   const [openSectionId, setOpenSectionId] = useState<string>('mt');
+  const [editMode, setEditMode] = useState(false);
 
   const sectionYearLabels = useMemo(() => {
     const ordered = getOrderedFourYearChapters();
@@ -355,10 +758,19 @@ export function StagesView({
     return map;
   }, []);
 
+  const handleMarkBook = (bookId: string, totalChapters: number, read: boolean) => {
+    const updates: BatchChapterUpdate[] = Array.from({ length: totalChapters }, (_, i) => ({
+      bookId,
+      chapter: i + 1,
+      read,
+    }));
+    onBatchSetRead(updates);
+  };
+
   return (
     <div className="space-y-8">
       <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch pb-6 border-b border-[var(--line)]">
-        <div className="md:col-span-8 flex flex-col justify-center space-y-2">
+        <div className="md:col-span-8 flex flex-col justify-center space-y-3">
           <div className="text-xs text-[var(--ink-muted)]">
             Plan 4-letni · Dokładna kolejność 13 etapów
           </div>
@@ -370,6 +782,22 @@ export function StagesView({
             księgi historyczne, Ewangelia Łukasza, reszta listów apostolskich, księgi mądrościowe,
             Ewangelia Jana, Apokalipsa, księgi prorockie i pozostałe księgi.
           </p>
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => setEditMode((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border rounded-md transition-colors cursor-pointer ${
+                editMode
+                  ? 'border-[var(--accent)] bg-[var(--accent)] text-white dark:text-[#11100E]'
+                  : 'border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-muted)]'
+              }`}
+            >
+              <Check className="w-3.5 h-3.5" />
+              {editMode
+                ? 'Tryb edycji zaznaczeń: WŁĄCZONY (kliknięcie zapisuje w D1)'
+                : 'Włącz tryb edycji zaznaczeń (szybkie odznaczanie)'}
+            </button>
+          </div>
         </div>
         <div className="md:col-span-4 border border-[var(--line)] bg-[var(--surface-muted)] overflow-hidden min-h-[140px]">
           <img
@@ -455,9 +883,27 @@ export function StagesView({
                               </span>
                             )}
                           </div>
-                          <span className="text-xs text-[var(--ink-muted)] tabular-nums">
-                            {bookRead} / {book.chapters} rozdziałów
-                          </span>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs text-[var(--ink-muted)] tabular-nums">
+                              {bookRead} / {book.chapters} rozdziałów
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleMarkBook(book.id, book.chapters, true)}
+                              disabled={bookRead === book.chapters}
+                              className="px-2 py-1 text-[11px] font-medium border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)] rounded hover:opacity-90 disabled:opacity-40 cursor-pointer"
+                            >
+                              Zaznacz księgę
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleMarkBook(book.id, book.chapters, false)}
+                              disabled={bookRead === 0}
+                              className="px-2 py-1 text-[11px] font-medium border border-[var(--line)] text-[var(--ink-secondary)] rounded hover:text-[var(--ink)] disabled:opacity-40 cursor-pointer"
+                            >
+                              Wyczyść
+                            </button>
+                          </div>
                         </div>
 
                         <div className="grid grid-cols-6 sm:grid-cols-10 md:grid-cols-12 lg:grid-cols-14 gap-1.5">
@@ -467,15 +913,27 @@ export function StagesView({
                               <button
                                 key={ch}
                                 type="button"
-                                onClick={() => onOpenChapter(book.id, ch)}
+                                onClick={() => {
+                                  if (editMode) {
+                                    onToggleRead(book.id, ch);
+                                  } else {
+                                    onOpenChapter(book.id, ch);
+                                  }
+                                }}
                                 onContextMenu={(e) => {
                                   e.preventDefault();
                                   onToggleRead(book.id, ch);
                                 }}
-                                title={`${book.name} ${ch} — kliknij, aby otworzyć (prawy przycisk: oznacz jako przeczytany)`}
+                                title={
+                                  editMode
+                                    ? `${book.name} ${ch} — kliknij, aby zaznaczyć/odznaczyć w D1`
+                                    : `${book.name} ${ch} — kliknij, aby otworzyć (prawy przycisk: oznacz jako przeczytany)`
+                                }
                                 className={`h-9 text-xs font-medium tabular-nums border transition-colors cursor-pointer ${
                                   read
                                     ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)] dark:text-[#fde047]'
+                                    : editMode
+                                    ? 'border-dashed border-[var(--accent)]/60 bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--accent-soft)]/50'
                                     : 'border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--ink-muted)]'
                                 }`}
                               >
@@ -501,7 +959,9 @@ interface TracksViewProps {
   planMode: PlanMode;
   tracks: PlanTrack[];
   isChapterRead: (bookId: string, chapter: number) => boolean;
+  getChapterNote: (bookId: string, chapter: number) => string;
   onToggleRead: (bookId: string, chapter: number) => void;
+  onBatchSetRead: (updates: BatchChapterUpdate[]) => void;
   onOpenChapter: (bookId: string, chapter: number) => void;
   onSwitchPlan: (mode: PlanMode) => void;
   onDownloadPdf: () => void;
@@ -512,7 +972,9 @@ export function TracksView({
   planMode,
   tracks,
   isChapterRead,
+  getChapterNote,
   onToggleRead,
+  onBatchSetRead,
   onOpenChapter,
   onSwitchPlan,
   onDownloadPdf,
@@ -527,7 +989,12 @@ export function TracksView({
   const filteredChapters = useMemo(() => {
     const q = query.trim().toLowerCase();
     return activeTrack.chapters
-      .map((ch, idx) => ({ ...ch, day: idx + 1, read: isChapterRead(ch.bookId, ch.chapter) }))
+      .map((ch, idx) => ({
+        ...ch,
+        day: idx + 1,
+        read: isChapterRead(ch.bookId, ch.chapter),
+        hasNote: Boolean(getChapterNote(ch.bookId, ch.chapter)),
+      }))
       .filter((item) => {
         if (filter === 'unread' && item.read) return false;
         if (filter === 'read' && !item.read) return false;
@@ -539,7 +1006,19 @@ export function TracksView({
           `dzień ${item.day}`.includes(q)
         );
       });
-  }, [activeTrack, filter, isChapterRead, query]);
+  }, [activeTrack, filter, getChapterNote, isChapterRead, query]);
+
+  const handleBulkVisible = (read: boolean) => {
+    const slice = filteredChapters.slice(0, 365);
+    const updates: BatchChapterUpdate[] = slice.map((item) => ({
+      bookId: item.bookId,
+      chapter: item.chapter,
+      read,
+    }));
+    if (updates.length > 0) {
+      onBatchSetRead(updates);
+    }
+  };
 
   return (
     <div className="space-y-8">
@@ -626,7 +1105,7 @@ export function TracksView({
         {activeTrack.description}
       </div>
 
-      {/* Filter & search bar */}
+      {/* Filter, search & bulk edit bar */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="relative flex-1 min-w-[220px] max-w-sm">
           <Search className="w-4 h-4 text-[var(--ink-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -639,25 +1118,46 @@ export function TracksView({
           />
         </div>
 
-        <div className="flex items-center gap-1 p-1 bg-[var(--surface-muted)] rounded-md">
-          {([
-            ['all', 'Wszystkie'],
-            ['unread', 'Do przeczytania'],
-            ['read', 'Przeczytane'],
-          ] as const).map(([val, label]) => (
-            <button
-              key={val}
-              type="button"
-              onClick={() => setFilter(val)}
-              className={`px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
-                filter === val
-                  ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
-                  : 'text-[var(--ink-secondary)]'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          {filteredChapters.length > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={() => handleBulkVisible(true)}
+                className="px-2.5 py-1.5 text-xs font-medium border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)] hover:opacity-90 rounded-md cursor-pointer whitespace-nowrap"
+              >
+                Zaznacz widoczne
+              </button>
+              <button
+                type="button"
+                onClick={() => handleBulkVisible(false)}
+                className="px-2.5 py-1.5 text-xs font-medium border border-[var(--line)] bg-[var(--surface)] text-[var(--ink-secondary)] hover:text-[var(--ink)] rounded-md cursor-pointer whitespace-nowrap"
+              >
+                Odznacz widoczne
+              </button>
+            </>
+          )}
+
+          <div className="flex items-center gap-1 p-1 bg-[var(--surface-muted)] rounded-md">
+            {([
+              ['all', 'Wszystkie'],
+              ['unread', 'Do przeczytania'],
+              ['read', 'Przeczytane'],
+            ] as const).map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setFilter(val)}
+                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                  filter === val
+                    ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
+                    : 'text-[var(--ink-secondary)]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -679,6 +1179,12 @@ export function TracksView({
               <span className="text-sm font-medium text-[var(--ink)] truncate">
                 {item.bookName} {item.chapter}
               </span>
+              {item.hasNote && (
+                <StickyNote
+                  className="w-3.5 h-3.5 text-[var(--accent)] shrink-0"
+                  aria-label="Rozdział ma zapisaną notatkę"
+                />
+              )}
             </button>
 
             <button
