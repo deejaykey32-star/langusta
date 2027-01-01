@@ -1,5 +1,10 @@
 import { TOTAL_CHAPTERS } from '../data/bibleBooks';
-import { getMaxPlanDays, type PlanMode, type PlanTrack } from '../data/readingPlans';
+import {
+  getMaxPlanDays,
+  getReadingPlanMeta,
+  type PlanMode,
+  type PlanTrack,
+} from '../data/readingPlans';
 
 export interface ReadingPlanPdfOptions {
   planMode: PlanMode;
@@ -45,8 +50,11 @@ function createCheckboxCanvas(checked: boolean) {
 export function buildReadingPlanDocDefinition(options: ReadingPlanPdfOptions): any {
   const { planMode, tracks, startDate, totalReadCount, isChapterRead } = options;
   const maxDays = getMaxPlanDays(tracks);
+  const cols = tracks.slice(0, 4);
+  const totalInPlan = cols.reduce((acc, t) => acc + t.chapters.length, 0) || TOTAL_CHAPTERS;
   const overallPercent = Math.round((totalReadCount / TOTAL_CHAPTERS) * 100);
-  const planLabel = planMode === '4year' ? 'Plan 4-letni' : 'Plan roczny';
+  const planMeta = getReadingPlanMeta(planMode);
+  const planLabel = planMeta.name;
 
   const headerRow: any[] = [
     {
@@ -56,7 +64,7 @@ export function buildReadingPlanDocDefinition(options: ReadingPlanPdfOptions): a
       valign: 'middle',
       margin: [0, 3, 0, 3],
     },
-    ...tracks.slice(0, 4).map((track) => ({
+    ...cols.map((track) => ({
       text: `${track.shortName}\n(${track.chapters.length} rozdz.)`,
       style: 'tableHeader',
       alignment: 'left',
@@ -78,8 +86,8 @@ export function buildReadingPlanDocDefinition(options: ReadingPlanPdfOptions): a
       },
     ];
 
-    for (let t = 0; t < 4; t++) {
-      const ch = tracks[t]?.chapters[idx];
+    for (let t = 0; t < cols.length; t++) {
+      const ch = cols[t]?.chapters[idx];
       if (!ch) {
         row.push({
           text: '—',
@@ -133,10 +141,7 @@ export function buildReadingPlanDocDefinition(options: ReadingPlanPdfOptions): a
         margin: [0, 0, 0, 2],
       },
       {
-        text:
-          planMode === '4year'
-            ? `Plan 4-letni · 4 tory × 365 dni (Rok 1–3 pełne, Rok 4: 231 rozdz.) · ${TOTAL_CHAPTERS} rozdziałów`
-            : `Plan roczny · 4 tory równolegle × 365 dni (Tory 1–3 pełne, Tor 4: 231 rozdz.) · ${TOTAL_CHAPTERS} rozdziałów`,
+        text: `${planMeta.name} · ${cols.length} ${cols.length === 1 ? 'tor' : cols.length < 5 ? 'tory' : 'torów'} · ${maxDays} dni · ${totalInPlan} rozdziałów`,
         fontSize: 9,
         color: '#57534e',
         margin: [0, 0, 0, 6],
@@ -188,7 +193,7 @@ export function buildReadingPlanDocDefinition(options: ReadingPlanPdfOptions): a
         table: {
           headerRows: 1,
           dontBreakRows: true,
-          widths: [28, '*', '*', '*', '*'],
+          widths: [28, ...cols.map(() => '*')],
           body: bodyRows,
         },
         layout: {
@@ -257,6 +262,6 @@ export async function downloadReadingPlanPdf(options: ReadingPlanPdfOptions): Pr
   }
 
   const docDefinition = buildReadingPlanDocDefinition(options);
-  const fileName = `plan-czytania-biblii-${options.planMode === '4year' ? '4-letni' : 'roczny'}.pdf`;
+  const fileName = `plan-czytania-biblii-${options.planMode}.pdf`;
   pdfMake.createPdf(docDefinition).download(fileName);
 }

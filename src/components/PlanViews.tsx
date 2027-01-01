@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -10,26 +10,34 @@ import {
   FileDown,
   Loader2,
   Pencil,
+  Play,
   Plus,
+  RefreshCw,
   Save,
   Search,
   StickyNote,
   Trash2,
   X,
+  Youtube,
 } from 'lucide-react';
 import {
   BIBLE_BOOKS,
+  BOOKS_BY_ID,
   PLAN_SECTIONS,
   TOTAL_CHAPTERS,
 } from '../data/bibleBooks';
 import {
+  READING_PLANS,
   computeCurrentDayNumber,
   getDailyReadings,
   getMaxPlanDays,
   getOrderedFourYearChapters,
+  getReadingPlanMeta,
   type PlanMode,
   type PlanTrack,
 } from '../data/readingPlans';
+import { LATEST_KNOTKI_SEED, type KnotkiSeedVideo } from '../data/relatedSeries';
+import type { PreferredVideoSelection } from './ChapterReader';
 import type {
   BatchChapterUpdate,
   CustomPlanItem,
@@ -54,7 +62,7 @@ interface TodayViewProps {
   onSaveCustomItem: (draft: CustomPlanItemDraft) => Promise<CustomPlanItem | null>;
   onToggleCustomItem: (id: string) => void;
   onDeleteCustomItem: (id: string) => void;
-  onOpenChapter: (bookId: string, chapter: number) => void;
+  onOpenChapter: (bookId: string, chapter: number, preferredVideo?: PreferredVideoSelection) => void;
   onDayChange: (day: number) => void;
   onStartDateChange: (iso: string) => void;
   onSwitchPlan: (mode: PlanMode) => void;
@@ -90,6 +98,7 @@ export function TodayView({
   isGeneratingPdf,
 }: TodayViewProps) {
   const maxDays = getMaxPlanDays(tracks);
+  const planMeta = getReadingPlanMeta(planMode);
   const todayIndex = computeCurrentDayNumber(startDate, maxDays);
   const assignment = getDailyReadings(tracks, selectedDay);
   const overallPercent = Math.round((totalReadCount / TOTAL_CHAPTERS) * 100);
@@ -100,6 +109,59 @@ export function TodayView({
     isChapterRead(r.bookId, r.chapter)
   ).length;
   const dayAvailableCount = dayReadings.length;
+
+  // Live synced YouTube & Knotki feed (Cloudflare D1 + instant seed fallback)
+  const [feedVideos, setFeedVideos] = useState<KnotkiSeedVideo[]>(LATEST_KNOTKI_SEED);
+  const [feedSyncing, setFeedSyncing] = useState(false);
+  const [feedLastSync, setFeedLastSync] = useState<string | null>(null);
+  const [feedNotice, setFeedNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadFeed() {
+      try {
+        const res = await fetch('/api/youtube/sync-channel?limit=12');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (cancelled) return;
+        if (Array.isArray(data.latestVideos) && data.latestVideos.length > 0) {
+          setFeedVideos(data.latestVideos);
+        }
+        if (data.lastSyncAt) setFeedLastSync(data.lastSyncAt);
+      } catch {
+        // keep instant seed fallback
+      }
+    }
+    void loadFeed();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleForceSyncFeed = async () => {
+    setFeedSyncing(true);
+    setFeedNotice(null);
+    try {
+      const res = await fetch('/api/youtube/sync-channel?force=1&limit=12', {
+        method: 'POST',
+      });
+      if (!res.ok) throw new Error('HTTP error');
+      const data = await res.json();
+      if (Array.isArray(data.latestVideos) && data.latestVideos.length > 0) {
+        setFeedVideos(data.latestVideos);
+      }
+      if (data.lastSyncAt) setFeedLastSync(data.lastSyncAt);
+      setFeedNotice(
+        data.syncedCount > 0
+          ? `Dodano ${data.syncedCount} nowych filmów z YouTube.`
+          : 'Kanał jest aktualny — brak nowszych odcinków.'
+      );
+    } catch {
+      setFeedNotice('Nie udało się odświeżyć kanału — wyświetlono zapisane odcinki Knotki.');
+    } finally {
+      setFeedSyncing(false);
+    }
+  };
 
   // Inline note editing on track cards
   const [editingNoteKey, setEditingNoteKey] = useState<string | null>(null);
@@ -206,11 +268,13 @@ export function TodayView({
         <div className="lg:col-span-7 flex flex-col justify-between gap-8">
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ink-muted)]">
-              <span>{planMode === '4year' ? 'Plan 4-letni' : 'Plan roczny'}</span>
+              <span className="font-semibold text-[var(--accent)]">{planMeta.name}</span>
               <span aria-hidden="true">·</span>
-              <span>4 tory równolegle</span>
+              <span>
+                {tracks.length} {tracks.length === 1 ? 'tor' : tracks.length < 5 ? 'tory' : 'torów'}
+              </span>
               <span aria-hidden="true">·</span>
-              <span>1 rozdział dziennie na tor</span>
+              <span>{planMeta.durationLabel}</span>
               <span aria-hidden="true">·</span>
               <span className="inline-flex items-center gap-1 text-[var(--ink-secondary)]">
                 <Cloud
@@ -231,61 +295,64 @@ export function TodayView({
             </h1>
 
             <p className="text-[15px] text-[var(--ink-secondary)] leading-relaxed max-w-xl">
-              Każdy rozdział ma podpięty odcinek z kanału Langusta na Palmie, powiązane serie
-              rekolekcyjne (m.in. Straszne rekolekcje dla Apokalipsy, Pachnidła, Mleko i miód),
-              tekst Biblii z podświetlaniem litera po literze oraz trwały zapis postępów i notatek
-              w bazie Cloudflare D1.
+              {planMeta.description} Każdy rozdział ma podpięte nagranie z kanału Langusta na
+              Palmie, powiązane serie (w tym codzienne <strong>Knotki</strong>), tekst Biblii z
+              podświetlaniem, pływający przycisk pauzy przy przewijaniu oraz trwały zapis w
+              Cloudflare D1.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4">
-            {/* Interactive Plan Switcher */}
-            <div className="flex items-center gap-1 p-1 bg-[var(--surface-muted)] rounded-md">
-              <button
-                type="button"
-                onClick={() => onSwitchPlan('4year')}
-                className={`px-3.5 py-2 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  planMode === '4year'
-                    ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
-                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
-                }`}
-              >
-                Plan 4-letni
-              </button>
-              <button
-                type="button"
-                onClick={() => onSwitchPlan('1year')}
-                className={`px-3.5 py-2 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  planMode === '1year'
-                    ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
-                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
-                }`}
-              >
-                Plan roczny
-              </button>
+          <div className="space-y-3">
+            {/* Selector for all 9 Bible reading plans */}
+            <div className="space-y-2">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                Wybierz plan czytania Biblii ({READING_PLANS.length} planów)
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {READING_PLANS.map((plan) => {
+                  const active = plan.id === planMode;
+                  return (
+                    <button
+                      key={plan.id}
+                      type="button"
+                      onClick={() => onSwitchPlan(plan.id)}
+                      title={`${plan.name} — ${plan.description}`}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        active
+                          ? 'border-[var(--accent)] bg-[var(--accent)] text-white dark:text-[#11100E] shadow-sm'
+                          : 'border-[var(--line)] bg-[var(--surface)] text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:border-[var(--ink-muted)]'
+                      }`}
+                    >
+                      {plan.shortName}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <button
-              type="button"
-              onClick={onGoToStages}
-              className="px-4 py-2 text-xs font-medium border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-muted)] transition-colors rounded-md whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Zobacz 13 etapów
-            </button>
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={onGoToStages}
+                className="px-4 py-2 text-xs font-medium border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-muted)] transition-colors rounded-md whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Zobacz 13 etapów
+              </button>
 
-            <button
-              type="button"
-              onClick={onDownloadPdf}
-              disabled={isGeneratingPdf}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)] hover:opacity-90 transition-opacity rounded-md whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
-            >
-              {isGeneratingPdf ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent)]" />
-              ) : (
-                <FileDown className="w-3.5 h-3.5 text-[var(--accent)]" />
-              )}
-              {isGeneratingPdf ? 'Generowanie PDF…' : 'Pobierz schemat PDF'}
-            </button>
+              <button
+                type="button"
+                onClick={onDownloadPdf}
+                disabled={isGeneratingPdf}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)] hover:opacity-90 transition-opacity rounded-md whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+              >
+                {isGeneratingPdf ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent)]" />
+                ) : (
+                  <FileDown className="w-3.5 h-3.5 text-[var(--accent)]" />
+                )}
+                {isGeneratingPdf ? 'Generowanie PDF…' : 'Pobierz schemat PDF'}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -346,12 +413,12 @@ export function TodayView({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="font-display text-2xl font-semibold text-[var(--ink)]">
-              Dzisiejsze czytanie na 4 tory
+              Dzisiejsze czytanie · {planMeta.name}
             </h2>
             <p className="text-xs text-[var(--ink-muted)] mt-1">
               {selectedDay === todayIndex
-                ? 'Zestaw zaplanowany na dzisiaj — po jednym rozdziale z każdego toru.'
-                : `Przeglądasz dzień ${selectedDay} (dzisiaj wypada dzień ${todayIndex}).`}
+                ? `Zestaw zaplanowany na dzisiaj (${tracks.length} ${tracks.length === 1 ? 'tor' : tracks.length < 5 ? 'tory' : 'torów'} · ${planMeta.paceLabel}).`
+                : `Przeglądasz dzień ${selectedDay} z ${maxDays} (dzisiaj wypada dzień ${todayIndex}).`}
             </p>
           </div>
 
@@ -406,7 +473,15 @@ export function TodayView({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div
+          className={`grid grid-cols-1 gap-6 ${
+            tracks.length === 1
+              ? 'md:grid-cols-1 max-w-2xl'
+              : tracks.length === 3
+              ? 'md:grid-cols-3'
+              : 'md:grid-cols-2'
+          }`}
+        >
           {tracks.map((track, idx) => {
             const ref = assignment.readings[idx];
             const read = ref ? isChapterRead(ref.bookId, ref.chapter) : false;
@@ -551,6 +626,108 @@ export function TodayView({
               </div>
             );
           })}
+        </div>
+      </section>
+
+      {/* New YouTube Channel Videos (Knotki & latest commentaries mapped to chapters) */}
+      <section className="space-y-5 border-t border-[var(--line)] pt-10">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] mb-1">
+              <Youtube className="w-4 h-4" />
+              <span>Automatyczna synchronizacja · @Langustanapalmie</span>
+            </div>
+            <h2 className="font-display text-2xl font-semibold text-[var(--ink)]">
+              Nowe filmy z kanału Langusta na YouTube (m.in. Knotki)
+            </h2>
+            <p className="text-xs text-[var(--ink-muted)] mt-1">
+              Najnowsze odcinki automatycznie przypięte do konkretnych rozdziałów Biblii obok
+              nagrań głównych. Kliknij rozdział, aby otworzyć go od razu z tym odcinkiem.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {feedLastSync && (
+              <span className="text-[11px] text-[var(--ink-muted)]">
+                Ostatnia sync: {new Date(feedLastSync).toLocaleString('pl-PL')}
+              </span>
+            )}
+            <button
+              type="button"
+              disabled={feedSyncing}
+              onClick={() => void handleForceSyncFeed()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)] hover:opacity-90 rounded-md cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-[var(--accent)] ${feedSyncing ? 'animate-spin' : ''}`} />
+              <span>{feedSyncing ? 'Szukam nowych…' : 'Odśwież z YouTube'}</span>
+            </button>
+          </div>
+        </div>
+
+        {feedNotice && (
+          <div className="text-xs px-3 py-2 border border-[var(--line)] bg-[var(--surface-muted)] text-[var(--ink-secondary)] rounded-md">
+            {feedNotice}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {feedVideos.slice(0, 9).map((vid) => (
+            <div
+              key={vid.videoId}
+              className="border border-[var(--line)] bg-[var(--surface)] flex flex-col overflow-hidden hover:border-[var(--accent)]/60 transition-colors"
+            >
+              <div className="relative aspect-video bg-[var(--surface-muted)] overflow-hidden">
+                <img
+                  src={vid.thumbnail || `https://i.ytimg.com/vi/${vid.videoId}/hqdefault.jpg`}
+                  alt={vid.title}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+                <span className="absolute top-2 left-2 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-black/80 text-amber-300 rounded">
+                  {vid.series}
+                </span>
+                {vid.liturgicalDate && (
+                  <span className="absolute bottom-2 right-2 px-1.5 py-0.5 text-[10px] font-mono bg-black/80 text-white rounded">
+                    {vid.liturgicalDate.split('-').reverse().join('.')}
+                  </span>
+                )}
+              </div>
+              <div className="p-4 flex-1 flex flex-col gap-2.5">
+                <h3 className="text-sm font-semibold text-[var(--ink)] leading-snug line-clamp-2">
+                  {vid.title}
+                </h3>
+                <p className="text-[11px] text-[var(--ink-muted)] line-clamp-2 flex-1">
+                  {vid.description}
+                </p>
+                {Array.isArray(vid.chapters) && vid.chapters.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-2 border-t border-[var(--line)]">
+                    {vid.chapters.map((ch) => {
+                      const abbr = BOOKS_BY_ID[ch.bookId]?.abbr || ch.bookId.toUpperCase();
+                      return (
+                        <button
+                          key={`${vid.videoId}-${ch.bookId}-${ch.chapter}`}
+                          type="button"
+                          onClick={() =>
+                            onOpenChapter(ch.bookId, ch.chapter, {
+                              videoId: vid.videoId,
+                              title: vid.title,
+                              series: vid.series,
+                              kind: vid.kind,
+                              subtitle: `${vid.series} · Langusta na palmie`,
+                            })
+                          }
+                          title={`Otwórz ${ch.referenceLabel} z odcinkiem ${vid.title}`}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium border border-[var(--accent)]/50 bg-[var(--accent-soft)] text-[var(--ink)] hover:bg-[var(--accent)] hover:text-white dark:hover:text-[#11100E] rounded transition-colors cursor-pointer"
+                        >
+                          <Play className="w-2.5 h-2.5 fill-current" />
+                          <span>{abbr} {ch.chapter}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
         </div>
       </section>
 
@@ -1020,44 +1197,26 @@ export function TracksView({
     }
   };
 
+  const activePlanMeta = getReadingPlanMeta(planMode);
+
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-[var(--line)]">
         <div className="space-y-2">
           <div className="text-xs text-[var(--ink-muted)]">
-            {planMode === '4year' ? 'Plan 4-letni' : 'Plan roczny'} · Harmonogram 4 torów
+            {activePlanMeta.name} · {tracks.length}{' '}
+            {tracks.length === 1 ? 'tor' : tracks.length < 5 ? 'tory' : 'torów'} ·{' '}
+            {activePlanMeta.durationLabel}
           </div>
           <h1 className="font-display text-3xl md:text-4xl font-semibold text-[var(--ink)]">
-            Cztery tory równolegle
+            Harmonogram: {activePlanMeta.name}
           </h1>
+          <p className="text-xs text-[var(--ink-muted)] max-w-2xl">
+            {activePlanMeta.description}
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1 p-1 bg-[var(--surface-muted)] rounded-md">
-            <button
-              type="button"
-              onClick={() => onSwitchPlan('4year')}
-              className={`px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer ${
-                planMode === '4year'
-                  ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
-                  : 'text-[var(--ink-secondary)]'
-              }`}
-            >
-              Plan 4-letni
-            </button>
-            <button
-              type="button"
-              onClick={() => onSwitchPlan('1year')}
-              className={`px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer ${
-                planMode === '1year'
-                  ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
-                  : 'text-[var(--ink-secondary)]'
-              }`}
-            >
-              Plan roczny
-            </button>
-          </div>
-
           <button
             type="button"
             onClick={onDownloadPdf}
@@ -1074,8 +1233,37 @@ export function TracksView({
         </div>
       </div>
 
+      {/* All 9 reading plans selector */}
+      <div className="flex flex-wrap gap-1.5">
+        {READING_PLANS.map((plan) => {
+          const active = plan.id === planMode;
+          return (
+            <button
+              key={plan.id}
+              type="button"
+              onClick={() => onSwitchPlan(plan.id)}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                active
+                  ? 'border-[var(--accent)] bg-[var(--accent)] text-white dark:text-[#11100E] shadow-sm'
+                  : 'border-[var(--line)] bg-[var(--surface)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+              }`}
+            >
+              {plan.shortName}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Track selector tabs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div
+        className={`grid grid-cols-1 gap-3 ${
+          tracks.length === 1
+            ? 'sm:grid-cols-1 max-w-md'
+            : tracks.length === 3
+            ? 'sm:grid-cols-3'
+            : 'sm:grid-cols-2 lg:grid-cols-4'
+        }`}
+      >
         {tracks.map((track) => {
           const done = track.chapters.filter((c) => isChapterRead(c.bookId, c.chapter)).length;
           const isSelected = track.id === activeTrack.id;

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BOOKS_BY_ID, type TranslationOption } from '../data/bibleBooks';
-import { getTodayIso, type PlanMode } from '../data/readingPlans';
+import { getTodayIso, isValidPlanMode, type PlanMode } from '../data/readingPlans';
 
 export type ThemeMode = 'light' | 'dark';
 export type TranslationCode = TranslationOption['code'];
@@ -127,7 +127,7 @@ function loadInitialLocalState(): LocalState {
       urlTheme ??
       (parsed.theme === 'dark' || parsed.theme === 'light' ? parsed.theme : defaultTheme);
     return {
-      planMode: parsed.planMode === '1year' ? '1year' : '4year',
+      planMode: isValidPlanMode(parsed.planMode) ? parsed.planMode : '4year',
       theme: savedTheme,
       translation:
         parsed.translation === 'BW' || parsed.translation === 'BG'
@@ -362,7 +362,7 @@ export function useReadingStore() {
         setCustomItems([]);
       } else {
         if (data.profile) {
-          if (data.profile.planMode === '4year' || data.profile.planMode === '1year') {
+          if (isValidPlanMode(data.profile.planMode)) {
             setPlanModeState(data.profile.planMode);
           }
           const urlTheme = readInitialThemeFromUrl();

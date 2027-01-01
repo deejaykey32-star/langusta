@@ -1,0 +1,1223 @@
+{
+  "generatedAt": "2027-01-01T14:34:21.860Z",
+  "episodeCount": 19,
+  "chapterCount": 43,
+  "latest": [
+    {
+      "videoId": "wEeZ5JOe_5s",
+      "title": "Knotki [#199] Błogosław! || 01.01.2027",
+      "series": "Knotki",
+      "kind": "Komentarz codzienny",
+      "description": "Komentarz do czytań z dnia 01.01.2027 (Lb 6, 22-27, Ps 67 (66), 2-3. 5 i 8 (R.: por. 2a), Ga 4, 4-7, Łk 2, 16-21).",
+      "liturgicalDate": "2027-01-01",
+      "publishedAt": "2026-12-31T23:00:30+00:00",
+      "thumbnail": "https://i.ytimg.com/vi/wEeZ5JOe_5s/hqdefault.jpg",
+      "chapters": [
+        {
+          "bookId": "lb",
+          "chapter": 6,
+          "referenceLabel": "Lb 6, 22-27"
+        },
+        {
+          "bookId": "ps",
+          "chapter": 67,
+          "referenceLabel": "Ps 67 (66), 2-3. 5 i 8 (R.: por. 2a)"
+        },
+        {
+          "bookId": "ga",
+          "chapter": 4,
+          "referenceLabel": "Ga 4, 4-7"
+        },
+        {
+          "bookId": "lk",
+          "chapter": 2,
+          "referenceLabel": "Łk 2, 16-21"
+        }
+      ]
+    },
+    {
+      "videoId": "ENuZmcExJfc",
+      "title": "Knotki [#198] Dzięki! || 31.12.2026",
+      "series": "Knotki",
+      "kind": "Komentarz codzienny",
+      "description": "Komentarz do czytań z dnia 31.12.2026 (1 J 2, 18-21, Ps 96, J 1, 1-18).",
+      "liturgicalDate": "2026-12-31",
+      "publishedAt": "2026-12-30T23:00:39+00:00",
+      "thumbnail": "https://i.ytimg.com/vi/ENuZmcExJfc/hqdefault.jpg",
+      "chapters": [
+        {
+          "bookId": "1j",
+          "chapter": 2,
+          "referenceLabel": "1 J 2, 18-21"
+        },
+        {
+          "bookId": "ps",
+          "chapter": 96,
+          "referenceLabel": "Ps 96"
+        },
+        {
+          "bookId": "j",
+          "chapter": 1,
+          "referenceLabel": "J 1, 1-18"
+        }
+      ]
+    },
+    {
+      "videoId": "J0I7ErCUDyY",
+      "title": "Knotki [#197] Nasłuchujesz || 30.12.2026",
+      "series": "Knotki",
+      "kind": "Komentarz codzienny",
+      "description": "Komentarz do czytań z dnia 30.12.2026 (1 J 2, 12-17, Ps 96, Łk 2, 36-40).",
+      "liturgicalDate": "2026-12-30",
+      "publishedAt": "2026-12-29T23:00:07+00:00",
+      "thumbnail": "https://i.ytimg.com/vi/J0I7ErCUDyY/hqdefault.jpg",
+      "chapters": [
+        {
+          "bookId": "1j",
+          "chapter": 2,
+          "referenceLabel": "1 J 2, 12-17"
+        },
+        {
+          "bookId": "ps",
+          "chapter": 96,
+          "referenceLabel": "Ps 96"
+        },
+        {
+          "bookId": "lk",
+          "chapter": 2,
+          "referenceLabel": "Łk 2, 36-40"
+        }
+      ]
+    },
+    {
+      "videoId": "Bu_pHS2X0-I",
+      "title": "Knotki [#196] Obowiązki || 29.12.2026",
+      "series": "Knotki",
+      "kind": "Komentarz codzienny",
+      "description": "Komentarz do czytań z dnia 29.12.2026 (1 J 2, 3-11, Ps 96, Łk 2, 22-35).",
+      "liturgicalDate": "2026-12-29",
+      "publishedAt": "2026-12-28T23:00:07+00:00",
+      "thumbnail": "https://i.ytimg.com/vi/Bu_pHS2X0-I/hqdefault.jpg",
+      "chapters": [
+        {
+          "bookId": "1j",
+          "chapter": 2,
+          "referenceLabel": "1 J 2, 3-11"
+        },
+        {
+          "bookId": "ps",
+          "chapter": 96,
+          "referenceLabel": "Ps 96"
+        },
+        {
+          "bookId": "lk",
+          "chapter": 2,
+          "referenceLabel": "Łk 2, 22-35"
+        }
+      ]
+    },
+    {
+      "videoId": "bJuprKABPec",
+      "title": "Knotki [#195] Spoko || 28.12.2026",
+      "series": "Knotki",
+      "kind": "Komentarz codzienny",
+      "description": "Komentarz do czytań z dnia 28.12.2026 (1 J 1, 5 – 2, 2, Ps 124, 2-3. 4-5. 7b-8, Mt 2, 13-18).",
+      "liturgicalDate": "2026-12-28",
+      "publishedAt": "2026-12-27T23:00:35+00:00",
+      "thumbnail": "https://i.ytimg.com/vi/bJuprKABPec/hqdefault.jpg",
+      "chapters": [
+        {
+          "bookId": "1j",
+          "chapter": 1,
+          "referenceLabel": "1 J 1, 5 – 2, 2"
+        },
+        {
+          "bookId": "ps",
+          "chapter": 124,
+          "referenceLabel": "Ps 124, 2-3. 4-5. 7b-8"
+        },
+        {
+          "bookId": "mt",
+          "chapter": 2,
+          "referenceLabel": "Mt 2, 13-18"
+        }
+      ]
+    },
+    {
+      "videoId": "XuKtzZ3Z27Q",
+      "title": "Knotki [#194] Nieposprzątane || 24.12.2026",
+      "series": "Knotki",
+      "kind": "Komentarz codzienny",
+      "description": "Komentarz do czytań z dnia 24.12.2026 (2 Sm 7, 1-5. 8b-12. 14a. 16, Ps 89, Łk 1, 67-79).",
+      "liturgicalDate": "2026-12-24",
+      "publishedAt": "2026-12-23T23:00:04+00:00",
+      "thumbnail": "https://i.ytimg.com/vi/XuKtzZ3Z27Q/hqdefault.jpg",
+      "chapters": [
+        {
+          "bookId": "2sm",
+          "chapter": 7,
+          "referenceLabel": "2 Sm 7, 1-5. 8b-12. 14a. 16"
+        },
+        {
+          "bookId": "ps",
+          "chapter": 89,
+          "referenceLabel": "Ps 89"
+        },
+        {
+          "bookId": "lk",
+          "chapter": 1,
+          "referenceLabel": "Łk 1, 67-79"
+        }
+      ]
+    },
+    {
+      "videoId": "ExCeVDPHhI8",
+      "title": "Knotki [#193] Zwyczaje || 23.12.2026",
+      "series": "Knotki",
+      "kind": "Komentarz codzienny",
+      "description": "Komentarz do czytań z dnia 23.12.2026 (Ml 3, 1-4. 23-24, Ps 25, Łk 1, 57-66).",
+      "liturgicalDate": "2026-12-23",
+      "publishedAt": "2026-12-22T23:00:23+00:00",
+      "thumbnail": "https://i.ytimg.com/vi/ExCeVDPHhI8/hqdefault.jpg",
+      "chapters": [
+        {
+          "bookId": "ml",
+          "chapter": 3,
+          "referenceLabel": "Ml 3, 1-4. 23-24"
+        },
+        {
+          "bookId": "ps",
+          "chapter": 25,
+          "referenceLabel": "Ps 25"
+        },
+        {
+          "bookId": "lk",
+          "chapter": 1,
+          "referenceLabel": "Łk 1, 57-66"
+        }
+      ]
+    },
+    {
+      "videoId": "Q6qokDg2EaE",
+      "title": "Knotki [#192] Błoto || 22.12.2026",
+      "series": "Knotki",
+      "kind": "Komentarz codzienny",
+      "description": "Komentarz do czytań z dnia 22.12.2026 (1 Sm 1, 24-28, 1 Sm 2, Łk 1, 46-56).",
+      "liturgicalDate": "2026-12-22",
+      "publishedAt": "2026-12-21T23:00:39+00:00",
+      "thumbnail": "https://i.ytimg.com/vi/Q6qokDg2EaE/hqdefault.jpg",
+      "chapters": [
+        {
+          "bookId": "1sm",
+          "chapter": 1,
+          "referenceLabel": "1 Sm 1, 24-28"
+        },
+        {
+          "bookId": "1sm",
+          "chapter": 2,
+          "referenceLabel": "1 Sm 2"
+        },
+        {
+          "bookId": "lk",
+          "chapter": 1,
+          "referenceLabel": "Łk 1, 46-56"
+        }
+      ]
+    },
+    {
+      "videoId": "KjZmIQKQaas",
+      "title": "Knotki [#191] Pozdrowienie || 21.12.2026",
+      "series": "Knotki",
+      "kind": "Komentarz codzienny",
+      "description": "Komentarz do czytań z dnia 21.12.2026 (Pnp 2,8-14, Ps 33, So 3,14-18a, Łk 1,39-45).",
+      "liturgicalDate": "2026-12-21",
+      "publishedAt": "2026-12-20T23:00:19+00:00",
+      "thumbnail": "https://i.ytimg.com/vi/KjZmIQKQaas/hqdefault.jpg",
+      "chapters": [
+        {
+          "bookId": "pnp",
+          "chapter": 2,
+          "referenceLabel": "Pnp 2,8-14"
+        },
+        {
+          "bookId": "ps",
+          "chapter": 33,
+          "referenceLabel": "Ps 33"
+        },
+        {
+          "bookId": "so",
+          "chapter": 3,
+          "referenceLabel": "So 3,14-18a"
+        },
+        {
+          "bookId": "lk",
+          "chapter": 1,
+          "referenceLabel": "Łk 1,39-45"
+        }
+      ]
+    },
+    {
+      "videoId": "107dGYSaXw0",
+      "title": "Knotki [#190] Oddziaływanie || 19.12.2026",
+      "series": "Knotki",
+      "kind": "Komentarz codzienny",
+      "description": "Komentarz do czytań z dnia 19.12.2026 (Sdz 13, 2-7. 24-25a, Ps 71, Łk 1, 5-25).",
+      "liturgicalDate": "2026-12-19",
+      "publishedAt": "2026-12-18T23:00:00+00:00",
+      "thumbnail": "https://i.ytimg.com/vi/107dGYSaXw0/hqdefault.jpg",
+      "chapters": [
+        {
+          "bookId": "sdz",
+          "chapter": 13,
+          "referenceLabel": "Sdz 13, 2-7. 24-25a"
+        },
+        {
+          "bookId": "ps",
+          "chapter": 71,
+          "referenceLabel": "Ps 71"
+        },
+        {
+          "bookId": "lk",
+          "chapter": 1,
+          "referenceLabel": "Łk 1, 5-25"
+        }
+      ]
+    },
+    {
+      "videoId": "N31DsLmZH08",
+      "title": "Knotki [#189] W imię Boga || 18.12.2026",
+      "series": "Knotki",
+      "kind": "Komentarz codzienny",
+      "description": "Komentarz do czytań z dnia 18.12.2026 (Jr 23, 5-8, Ps 72, Mt 1, 18-24).",
+      "liturgicalDate": "2026-12-18",
+      "publishedAt": "2026-12-17T23:00:06+00:00",
+      "thumbnail": "https://i.ytimg.com/vi/N31DsLmZH08/hqdefault.jpg",
+      "chapters": [
+        {
+          "bookId": "jr",
+          "chapter": 23,
+          "referenceLabel": "Jr 23, 5-8"
+        },
+        {
+          "bookId": "ps",
+          "chapter": 72,
+          "referenceLabel": "Ps 72"
+        },
+        {
+          "bookId": "mt",
+          "chapter": 1,
+          "referenceLabel": "Mt 1, 18-24"
+        }
+      ]
+    },
+    {
+      "videoId": "BHRjOP8KlbY",
+      "title": "Knotki [#188] Nie wstydzi się || 17.12.2026",
+      "series": "Knotki",
+      "kind": "Komentarz codzienny",
+      "description": "Komentarz do czytań z dnia 17.12.2026 (Rdz 49, 1a. 2. 8-10, Ps 72, Mt 1, 1-17).",
+      "liturgicalDate": "2026-12-17",
+      "publishedAt": "2026-12-16T23:00:03+00:00",
+      "thumbnail": "https://i.ytimg.com/vi/BHRjOP8KlbY/hqdefault.jpg",
+      "chapters": [
+        {
+          "bookId": "rdz",
+          "chapter": 49,
+          "referenceLabel": "Rdz 49, 1a. 2. 8-10"
+        },
+        {
+          "bookId": "ps",
+          "chapter": 72,
+          "referenceLabel": "Ps 72"
+        },
+        {
+          "bookId": "mt",
+          "chapter": 1,
+          "referenceLabel": "Mt 1, 1-17"
+        }
+      ]
+    },
+    {
+      "videoId": "SI2_r_qiL4s",
+      "title": "Knotki [#187] Inaczej || 16.12.2026",
+      "series": "Knotki",
+      "kind": "Komentarz codzienny",
+      "description": "Komentarz do czytań z dnia 16.12.2026 (Iz 45, 6b-8. 18. 21b-25, Ps 85, Łk 7, 18b-23).",
+      "liturgicalDate": "2026-12-16",
+      "publishedAt": "2026-12-15T23:00:26+00:00",
+      "thumbnail": "https://i.ytimg.com/vi/SI2_r_qiL4s/hqdefault.jpg",
+      "chapters": [
+        {
+          "bookId": "iz",
+          "chapter": 45,
+          "referenceLabel": "Iz 45, 6b-8. 18. 21b-25"
+        },
+        {
+          "bookId": "ps",
+          "chapter": 85,
+          "referenceLabel": "Ps 85"
+        },
+        {
+          "bookId": "lk",
+          "chapter": 7,
+          "referenceLabel": "Łk 7, 18b-23"
+        }
+      ]
+    },
+    {
+      "videoId": "_c2ZKTvIDE0",
+      "title": "Knotki [#186] Zmiana || 15.12.2026",
+      "series": "Knotki",
+      "kind": "Komentarz codzienny",
+      "description": "Komentarz do czytań z dnia 15.12.2026 (So 3, 1-2. 9-13, Ps 34, Mt 21, 28-32).",
+      "liturgicalDate": "2026-12-15",
+      "publishedAt": "2026-12-14T23:00:17+00:00",
+      "thumbnail": "https://i.ytimg.com/vi/_c2ZKTvIDE0/hqdefault.jpg",
+      "chapters": [
+        {
+          "bookId": "so",
+          "chapter": 3,
+          "referenceLabel": "So 3, 1-2. 9-13"
+        },
+        {
+          "bookId": "ps",
+          "chapter": 34,
+          "referenceLabel": "Ps 34"
+        },
+        {
+          "bookId": "mt",
+          "chapter": 21,
+          "referenceLabel": "Mt 21, 28-32"
+        }
+      ]
+    },
+    {
+      "videoId": "H9lj9iBzClo",
+      "title": "Knotki [#185] Coś więcej || 14.12.2026",
+      "series": "Knotki",
+      "kind": "Komentarz codzienny",
+      "description": "Komentarz do czytań z dnia 14.12.2026 (Lb 24, 2-7. 15-17a, Ps 25, Mt 21, 23-27).",
+      "liturgicalDate": "2026-12-14",
+      "publishedAt": "2026-12-13T23:00:37+00:00",
+      "thumbnail": "https://i.ytimg.com/vi/H9lj9iBzClo/hqdefault.jpg",
+      "chapters": [
+        {
+          "bookId": "lb",
+          "chapter": 24,
+          "referenceLabel": "Lb 24, 2-7. 15-17a"
+        },
+        {
+          "bookId": "ps",
+          "chapter": 25,
+          "referenceLabel": "Ps 25"
+        },
+        {
+          "bookId": "mt",
+          "chapter": 21,
+          "referenceLabel": "Mt 21, 23-27"
+        }
+      ]
+    },
+    {
+      "videoId": "1oFW4-xrwUo",
+      "title": "Knotki [#184] Na dnie || 12.12.2026",
+      "series": "Knotki",
+      "kind": "Komentarz codzienny",
+      "description": "Komentarz do czytań z dnia 12.12.2026 (Syr 48, 1-4. 9-11, Ps 80 (79), 2ac i 3b. 15-16. 18-19 (R.: por. 4), Mt 17, 10-13).",
+      "liturgicalDate": "2026-12-12",
+      "publishedAt": "2026-12-11T23:00:10+00:00",
+      "thumbnail": "https://i.ytimg.com/vi/1oFW4-xrwUo/hqdefault.jpg",
+      "chapters": [
+        {
+          "bookId": "syr",
+          "chapter": 48,
+          "referenceLabel": "Syr 48, 1-4. 9-11"
+        },
+        {
+          "bookId": "ps",
+          "chapter": 80,
+          "referenceLabel": "Ps 80 (79), 2ac i 3b. 15-16. 18-19 (R.: por. 4)"
+        },
+        {
+          "bookId": "mt",
+          "chapter": 17,
+          "referenceLabel": "Mt 17, 10-13"
+        }
+      ]
+    },
+    {
+      "videoId": "I5ZYLSEAgCE",
+      "title": "Knotki [#183] Maruda || 11.12.2026",
+      "series": "Knotki",
+      "kind": "Komentarz codzienny",
+      "description": "Komentarz do czytań z dnia 11.12.2026 (Iz 48, 17-19, Ps 1, 1-2. 3. 4 i 6 (R.: por. J 8, 12), Ps 1, 1-2. 3. 4 i 6 (R.: por. J 8, 12), Mt 11, 16-19).",
+      "liturgicalDate": "2026-12-11",
+      "publishedAt": "2026-12-10T23:00:09+00:00",
+      "thumbnail": "https://i.ytimg.com/vi/I5ZYLSEAgCE/hqdefault.jpg",
+      "chapters": [
+        {
+          "bookId": "iz",
+          "chapter": 48,
+          "referenceLabel": "Iz 48, 17-19"
+        },
+        {
+          "bookId": "ps",
+          "chapter": 1,
+          "referenceLabel": "Ps 1, 1-2. 3. 4 i 6 (R.: por. J 8, 12)"
+        },
+        {
+          "bookId": "j",
+          "chapter": 8,
+          "referenceLabel": "Ps 1, 1-2. 3. 4 i 6 (R.: por. J 8, 12)"
+        },
+        {
+          "bookId": "mt",
+          "chapter": 11,
+          "referenceLabel": "Mt 11, 16-19"
+        }
+      ]
+    },
+    {
+      "videoId": "rBTDwfzgFgg",
+      "title": "Knotki [#182] Więcej || 10.12.2026",
+      "series": "Knotki",
+      "kind": "Komentarz codzienny",
+      "description": "Komentarz do czytań z dnia 10.12.2026 (Iz 41, 13-20, Ps 145 (144), 1bc i 9. 10-11. 12-13 (R.: por. 8), Mt 11, 11-15).",
+      "liturgicalDate": "2026-12-10",
+      "publishedAt": "2026-12-09T23:00:33+00:00",
+      "thumbnail": "https://i.ytimg.com/vi/rBTDwfzgFgg/hqdefault.jpg",
+      "chapters": [
+        {
+          "bookId": "iz",
+          "chapter": 41,
+          "referenceLabel": "Iz 41, 13-20"
+        },
+        {
+          "bookId": "ps",
+          "chapter": 145,
+          "referenceLabel": "Ps 145 (144), 1bc i 9. 10-11. 12-13 (R.: por. 8)"
+        },
+        {
+          "bookId": "mt",
+          "chapter": 11,
+          "referenceLabel": "Mt 11, 11-15"
+        }
+      ]
+    },
+    {
+      "videoId": "5f3XY46Vrio",
+      "title": "Knotki [#181] Ogarnia || 09.12.2026",
+      "series": "Knotki",
+      "kind": "Komentarz codzienny",
+      "description": "Komentarz do czytań z dnia 09.12.2026 (Iz 40, 25-31, Ps 103 (102), 1b-2. 3-4. 8 i 10 (R.: por. 1b), Mt 11, 28-30).",
+      "liturgicalDate": "2026-12-09",
+      "publishedAt": "2026-12-08T23:00:09+00:00",
+      "thumbnail": "https://i.ytimg.com/vi/5f3XY46Vrio/hqdefault.jpg",
+      "chapters": [
+        {
+          "bookId": "iz",
+          "chapter": 40,
+          "referenceLabel": "Iz 40, 25-31"
+        },
+        {
+          "bookId": "ps",
+          "chapter": 103,
+          "referenceLabel": "Ps 103 (102), 1b-2. 3-4. 8 i 10 (R.: por. 1b)"
+        },
+        {
+          "bookId": "mt",
+          "chapter": 11,
+          "referenceLabel": "Mt 11, 28-30"
+        }
+      ]
+    }
+  ],
+  "byChapter": {
+    "lb_6": [
+      {
+        "videoId": "wEeZ5JOe_5s",
+        "title": "Knotki [#199] Błogosław! || 01.01.2027",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 01.01.2027: Lb 6, 22-27",
+        "liturgicalDate": "2027-01-01",
+        "referenceLabel": "Lb 6, 22-27",
+        "publishedAt": "2026-12-31T23:00:30+00:00"
+      }
+    ],
+    "ps_67": [
+      {
+        "videoId": "wEeZ5JOe_5s",
+        "title": "Knotki [#199] Błogosław! || 01.01.2027",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 01.01.2027: Ps 67 (66), 2-3. 5 i 8 (R.: por. 2a)",
+        "liturgicalDate": "2027-01-01",
+        "referenceLabel": "Ps 67 (66), 2-3. 5 i 8 (R.: por. 2a)",
+        "publishedAt": "2026-12-31T23:00:30+00:00"
+      }
+    ],
+    "ga_4": [
+      {
+        "videoId": "wEeZ5JOe_5s",
+        "title": "Knotki [#199] Błogosław! || 01.01.2027",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 01.01.2027: Ga 4, 4-7",
+        "liturgicalDate": "2027-01-01",
+        "referenceLabel": "Ga 4, 4-7",
+        "publishedAt": "2026-12-31T23:00:30+00:00"
+      }
+    ],
+    "lk_2": [
+      {
+        "videoId": "wEeZ5JOe_5s",
+        "title": "Knotki [#199] Błogosław! || 01.01.2027",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 01.01.2027: Łk 2, 16-21",
+        "liturgicalDate": "2027-01-01",
+        "referenceLabel": "Łk 2, 16-21",
+        "publishedAt": "2026-12-31T23:00:30+00:00"
+      },
+      {
+        "videoId": "J0I7ErCUDyY",
+        "title": "Knotki [#197] Nasłuchujesz || 30.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 30.12.2026: Łk 2, 36-40",
+        "liturgicalDate": "2026-12-30",
+        "referenceLabel": "Łk 2, 36-40",
+        "publishedAt": "2026-12-29T23:00:07+00:00"
+      },
+      {
+        "videoId": "Bu_pHS2X0-I",
+        "title": "Knotki [#196] Obowiązki || 29.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 29.12.2026: Łk 2, 22-35",
+        "liturgicalDate": "2026-12-29",
+        "referenceLabel": "Łk 2, 22-35",
+        "publishedAt": "2026-12-28T23:00:07+00:00"
+      }
+    ],
+    "1j_2": [
+      {
+        "videoId": "ENuZmcExJfc",
+        "title": "Knotki [#198] Dzięki! || 31.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 31.12.2026: 1 J 2, 18-21",
+        "liturgicalDate": "2026-12-31",
+        "referenceLabel": "1 J 2, 18-21",
+        "publishedAt": "2026-12-30T23:00:39+00:00"
+      },
+      {
+        "videoId": "J0I7ErCUDyY",
+        "title": "Knotki [#197] Nasłuchujesz || 30.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 30.12.2026: 1 J 2, 12-17",
+        "liturgicalDate": "2026-12-30",
+        "referenceLabel": "1 J 2, 12-17",
+        "publishedAt": "2026-12-29T23:00:07+00:00"
+      },
+      {
+        "videoId": "Bu_pHS2X0-I",
+        "title": "Knotki [#196] Obowiązki || 29.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 29.12.2026: 1 J 2, 3-11",
+        "liturgicalDate": "2026-12-29",
+        "referenceLabel": "1 J 2, 3-11",
+        "publishedAt": "2026-12-28T23:00:07+00:00"
+      }
+    ],
+    "ps_96": [
+      {
+        "videoId": "ENuZmcExJfc",
+        "title": "Knotki [#198] Dzięki! || 31.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 31.12.2026: Ps 96",
+        "liturgicalDate": "2026-12-31",
+        "referenceLabel": "Ps 96",
+        "publishedAt": "2026-12-30T23:00:39+00:00"
+      },
+      {
+        "videoId": "J0I7ErCUDyY",
+        "title": "Knotki [#197] Nasłuchujesz || 30.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 30.12.2026: Ps 96",
+        "liturgicalDate": "2026-12-30",
+        "referenceLabel": "Ps 96",
+        "publishedAt": "2026-12-29T23:00:07+00:00"
+      },
+      {
+        "videoId": "Bu_pHS2X0-I",
+        "title": "Knotki [#196] Obowiązki || 29.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 29.12.2026: Ps 96",
+        "liturgicalDate": "2026-12-29",
+        "referenceLabel": "Ps 96",
+        "publishedAt": "2026-12-28T23:00:07+00:00"
+      }
+    ],
+    "j_1": [
+      {
+        "videoId": "ENuZmcExJfc",
+        "title": "Knotki [#198] Dzięki! || 31.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 31.12.2026: J 1, 1-18",
+        "liturgicalDate": "2026-12-31",
+        "referenceLabel": "J 1, 1-18",
+        "publishedAt": "2026-12-30T23:00:39+00:00"
+      }
+    ],
+    "1j_1": [
+      {
+        "videoId": "bJuprKABPec",
+        "title": "Knotki [#195] Spoko || 28.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 28.12.2026: 1 J 1, 5 – 2, 2",
+        "liturgicalDate": "2026-12-28",
+        "referenceLabel": "1 J 1, 5 – 2, 2",
+        "publishedAt": "2026-12-27T23:00:35+00:00"
+      }
+    ],
+    "ps_124": [
+      {
+        "videoId": "bJuprKABPec",
+        "title": "Knotki [#195] Spoko || 28.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 28.12.2026: Ps 124, 2-3. 4-5. 7b-8",
+        "liturgicalDate": "2026-12-28",
+        "referenceLabel": "Ps 124, 2-3. 4-5. 7b-8",
+        "publishedAt": "2026-12-27T23:00:35+00:00"
+      }
+    ],
+    "mt_2": [
+      {
+        "videoId": "bJuprKABPec",
+        "title": "Knotki [#195] Spoko || 28.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 28.12.2026: Mt 2, 13-18",
+        "liturgicalDate": "2026-12-28",
+        "referenceLabel": "Mt 2, 13-18",
+        "publishedAt": "2026-12-27T23:00:35+00:00"
+      }
+    ],
+    "2sm_7": [
+      {
+        "videoId": "XuKtzZ3Z27Q",
+        "title": "Knotki [#194] Nieposprzątane || 24.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 24.12.2026: 2 Sm 7, 1-5. 8b-12. 14a. 16",
+        "liturgicalDate": "2026-12-24",
+        "referenceLabel": "2 Sm 7, 1-5. 8b-12. 14a. 16",
+        "publishedAt": "2026-12-23T23:00:04+00:00"
+      }
+    ],
+    "ps_89": [
+      {
+        "videoId": "XuKtzZ3Z27Q",
+        "title": "Knotki [#194] Nieposprzątane || 24.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 24.12.2026: Ps 89",
+        "liturgicalDate": "2026-12-24",
+        "referenceLabel": "Ps 89",
+        "publishedAt": "2026-12-23T23:00:04+00:00"
+      }
+    ],
+    "lk_1": [
+      {
+        "videoId": "XuKtzZ3Z27Q",
+        "title": "Knotki [#194] Nieposprzątane || 24.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 24.12.2026: Łk 1, 67-79",
+        "liturgicalDate": "2026-12-24",
+        "referenceLabel": "Łk 1, 67-79",
+        "publishedAt": "2026-12-23T23:00:04+00:00"
+      },
+      {
+        "videoId": "ExCeVDPHhI8",
+        "title": "Knotki [#193] Zwyczaje || 23.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 23.12.2026: Łk 1, 57-66",
+        "liturgicalDate": "2026-12-23",
+        "referenceLabel": "Łk 1, 57-66",
+        "publishedAt": "2026-12-22T23:00:23+00:00"
+      },
+      {
+        "videoId": "Q6qokDg2EaE",
+        "title": "Knotki [#192] Błoto || 22.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 22.12.2026: Łk 1, 46-56",
+        "liturgicalDate": "2026-12-22",
+        "referenceLabel": "Łk 1, 46-56",
+        "publishedAt": "2026-12-21T23:00:39+00:00"
+      },
+      {
+        "videoId": "KjZmIQKQaas",
+        "title": "Knotki [#191] Pozdrowienie || 21.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 21.12.2026: Łk 1,39-45",
+        "liturgicalDate": "2026-12-21",
+        "referenceLabel": "Łk 1,39-45",
+        "publishedAt": "2026-12-20T23:00:19+00:00"
+      },
+      {
+        "videoId": "107dGYSaXw0",
+        "title": "Knotki [#190] Oddziaływanie || 19.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 19.12.2026: Łk 1, 5-25",
+        "liturgicalDate": "2026-12-19",
+        "referenceLabel": "Łk 1, 5-25",
+        "publishedAt": "2026-12-18T23:00:00+00:00"
+      }
+    ],
+    "ml_3": [
+      {
+        "videoId": "ExCeVDPHhI8",
+        "title": "Knotki [#193] Zwyczaje || 23.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 23.12.2026: Ml 3, 1-4. 23-24",
+        "liturgicalDate": "2026-12-23",
+        "referenceLabel": "Ml 3, 1-4. 23-24",
+        "publishedAt": "2026-12-22T23:00:23+00:00"
+      }
+    ],
+    "ps_25": [
+      {
+        "videoId": "ExCeVDPHhI8",
+        "title": "Knotki [#193] Zwyczaje || 23.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 23.12.2026: Ps 25",
+        "liturgicalDate": "2026-12-23",
+        "referenceLabel": "Ps 25",
+        "publishedAt": "2026-12-22T23:00:23+00:00"
+      },
+      {
+        "videoId": "H9lj9iBzClo",
+        "title": "Knotki [#185] Coś więcej || 14.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 14.12.2026: Ps 25",
+        "liturgicalDate": "2026-12-14",
+        "referenceLabel": "Ps 25",
+        "publishedAt": "2026-12-13T23:00:37+00:00"
+      }
+    ],
+    "1sm_1": [
+      {
+        "videoId": "Q6qokDg2EaE",
+        "title": "Knotki [#192] Błoto || 22.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 22.12.2026: 1 Sm 1, 24-28",
+        "liturgicalDate": "2026-12-22",
+        "referenceLabel": "1 Sm 1, 24-28",
+        "publishedAt": "2026-12-21T23:00:39+00:00"
+      }
+    ],
+    "1sm_2": [
+      {
+        "videoId": "Q6qokDg2EaE",
+        "title": "Knotki [#192] Błoto || 22.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 22.12.2026: 1 Sm 2",
+        "liturgicalDate": "2026-12-22",
+        "referenceLabel": "1 Sm 2",
+        "publishedAt": "2026-12-21T23:00:39+00:00"
+      }
+    ],
+    "pnp_2": [
+      {
+        "videoId": "KjZmIQKQaas",
+        "title": "Knotki [#191] Pozdrowienie || 21.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 21.12.2026: Pnp 2,8-14",
+        "liturgicalDate": "2026-12-21",
+        "referenceLabel": "Pnp 2,8-14",
+        "publishedAt": "2026-12-20T23:00:19+00:00"
+      }
+    ],
+    "ps_33": [
+      {
+        "videoId": "KjZmIQKQaas",
+        "title": "Knotki [#191] Pozdrowienie || 21.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 21.12.2026: Ps 33",
+        "liturgicalDate": "2026-12-21",
+        "referenceLabel": "Ps 33",
+        "publishedAt": "2026-12-20T23:00:19+00:00"
+      }
+    ],
+    "so_3": [
+      {
+        "videoId": "KjZmIQKQaas",
+        "title": "Knotki [#191] Pozdrowienie || 21.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 21.12.2026: So 3,14-18a",
+        "liturgicalDate": "2026-12-21",
+        "referenceLabel": "So 3,14-18a",
+        "publishedAt": "2026-12-20T23:00:19+00:00"
+      },
+      {
+        "videoId": "_c2ZKTvIDE0",
+        "title": "Knotki [#186] Zmiana || 15.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 15.12.2026: So 3, 1-2. 9-13",
+        "liturgicalDate": "2026-12-15",
+        "referenceLabel": "So 3, 1-2. 9-13",
+        "publishedAt": "2026-12-14T23:00:17+00:00"
+      }
+    ],
+    "sdz_13": [
+      {
+        "videoId": "107dGYSaXw0",
+        "title": "Knotki [#190] Oddziaływanie || 19.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 19.12.2026: Sdz 13, 2-7. 24-25a",
+        "liturgicalDate": "2026-12-19",
+        "referenceLabel": "Sdz 13, 2-7. 24-25a",
+        "publishedAt": "2026-12-18T23:00:00+00:00"
+      }
+    ],
+    "ps_71": [
+      {
+        "videoId": "107dGYSaXw0",
+        "title": "Knotki [#190] Oddziaływanie || 19.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 19.12.2026: Ps 71",
+        "liturgicalDate": "2026-12-19",
+        "referenceLabel": "Ps 71",
+        "publishedAt": "2026-12-18T23:00:00+00:00"
+      }
+    ],
+    "jr_23": [
+      {
+        "videoId": "N31DsLmZH08",
+        "title": "Knotki [#189] W imię Boga || 18.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 18.12.2026: Jr 23, 5-8",
+        "liturgicalDate": "2026-12-18",
+        "referenceLabel": "Jr 23, 5-8",
+        "publishedAt": "2026-12-17T23:00:06+00:00"
+      }
+    ],
+    "ps_72": [
+      {
+        "videoId": "N31DsLmZH08",
+        "title": "Knotki [#189] W imię Boga || 18.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 18.12.2026: Ps 72",
+        "liturgicalDate": "2026-12-18",
+        "referenceLabel": "Ps 72",
+        "publishedAt": "2026-12-17T23:00:06+00:00"
+      },
+      {
+        "videoId": "BHRjOP8KlbY",
+        "title": "Knotki [#188] Nie wstydzi się || 17.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 17.12.2026: Ps 72",
+        "liturgicalDate": "2026-12-17",
+        "referenceLabel": "Ps 72",
+        "publishedAt": "2026-12-16T23:00:03+00:00"
+      }
+    ],
+    "mt_1": [
+      {
+        "videoId": "N31DsLmZH08",
+        "title": "Knotki [#189] W imię Boga || 18.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 18.12.2026: Mt 1, 18-24",
+        "liturgicalDate": "2026-12-18",
+        "referenceLabel": "Mt 1, 18-24",
+        "publishedAt": "2026-12-17T23:00:06+00:00"
+      },
+      {
+        "videoId": "BHRjOP8KlbY",
+        "title": "Knotki [#188] Nie wstydzi się || 17.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 17.12.2026: Mt 1, 1-17",
+        "liturgicalDate": "2026-12-17",
+        "referenceLabel": "Mt 1, 1-17",
+        "publishedAt": "2026-12-16T23:00:03+00:00"
+      }
+    ],
+    "rdz_49": [
+      {
+        "videoId": "BHRjOP8KlbY",
+        "title": "Knotki [#188] Nie wstydzi się || 17.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 17.12.2026: Rdz 49, 1a. 2. 8-10",
+        "liturgicalDate": "2026-12-17",
+        "referenceLabel": "Rdz 49, 1a. 2. 8-10",
+        "publishedAt": "2026-12-16T23:00:03+00:00"
+      }
+    ],
+    "iz_45": [
+      {
+        "videoId": "SI2_r_qiL4s",
+        "title": "Knotki [#187] Inaczej || 16.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 16.12.2026: Iz 45, 6b-8. 18. 21b-25",
+        "liturgicalDate": "2026-12-16",
+        "referenceLabel": "Iz 45, 6b-8. 18. 21b-25",
+        "publishedAt": "2026-12-15T23:00:26+00:00"
+      }
+    ],
+    "ps_85": [
+      {
+        "videoId": "SI2_r_qiL4s",
+        "title": "Knotki [#187] Inaczej || 16.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 16.12.2026: Ps 85",
+        "liturgicalDate": "2026-12-16",
+        "referenceLabel": "Ps 85",
+        "publishedAt": "2026-12-15T23:00:26+00:00"
+      }
+    ],
+    "lk_7": [
+      {
+        "videoId": "SI2_r_qiL4s",
+        "title": "Knotki [#187] Inaczej || 16.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 16.12.2026: Łk 7, 18b-23",
+        "liturgicalDate": "2026-12-16",
+        "referenceLabel": "Łk 7, 18b-23",
+        "publishedAt": "2026-12-15T23:00:26+00:00"
+      }
+    ],
+    "ps_34": [
+      {
+        "videoId": "_c2ZKTvIDE0",
+        "title": "Knotki [#186] Zmiana || 15.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 15.12.2026: Ps 34",
+        "liturgicalDate": "2026-12-15",
+        "referenceLabel": "Ps 34",
+        "publishedAt": "2026-12-14T23:00:17+00:00"
+      }
+    ],
+    "mt_21": [
+      {
+        "videoId": "_c2ZKTvIDE0",
+        "title": "Knotki [#186] Zmiana || 15.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 15.12.2026: Mt 21, 28-32",
+        "liturgicalDate": "2026-12-15",
+        "referenceLabel": "Mt 21, 28-32",
+        "publishedAt": "2026-12-14T23:00:17+00:00"
+      },
+      {
+        "videoId": "H9lj9iBzClo",
+        "title": "Knotki [#185] Coś więcej || 14.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 14.12.2026: Mt 21, 23-27",
+        "liturgicalDate": "2026-12-14",
+        "referenceLabel": "Mt 21, 23-27",
+        "publishedAt": "2026-12-13T23:00:37+00:00"
+      }
+    ],
+    "lb_24": [
+      {
+        "videoId": "H9lj9iBzClo",
+        "title": "Knotki [#185] Coś więcej || 14.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 14.12.2026: Lb 24, 2-7. 15-17a",
+        "liturgicalDate": "2026-12-14",
+        "referenceLabel": "Lb 24, 2-7. 15-17a",
+        "publishedAt": "2026-12-13T23:00:37+00:00"
+      }
+    ],
+    "syr_48": [
+      {
+        "videoId": "1oFW4-xrwUo",
+        "title": "Knotki [#184] Na dnie || 12.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 12.12.2026: Syr 48, 1-4. 9-11",
+        "liturgicalDate": "2026-12-12",
+        "referenceLabel": "Syr 48, 1-4. 9-11",
+        "publishedAt": "2026-12-11T23:00:10+00:00"
+      }
+    ],
+    "ps_80": [
+      {
+        "videoId": "1oFW4-xrwUo",
+        "title": "Knotki [#184] Na dnie || 12.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 12.12.2026: Ps 80 (79), 2ac i 3b. 15-16. 18-19 (R.: por. 4)",
+        "liturgicalDate": "2026-12-12",
+        "referenceLabel": "Ps 80 (79), 2ac i 3b. 15-16. 18-19 (R.: por. 4)",
+        "publishedAt": "2026-12-11T23:00:10+00:00"
+      }
+    ],
+    "mt_17": [
+      {
+        "videoId": "1oFW4-xrwUo",
+        "title": "Knotki [#184] Na dnie || 12.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 12.12.2026: Mt 17, 10-13",
+        "liturgicalDate": "2026-12-12",
+        "referenceLabel": "Mt 17, 10-13",
+        "publishedAt": "2026-12-11T23:00:10+00:00"
+      }
+    ],
+    "iz_48": [
+      {
+        "videoId": "I5ZYLSEAgCE",
+        "title": "Knotki [#183] Maruda || 11.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 11.12.2026: Iz 48, 17-19",
+        "liturgicalDate": "2026-12-11",
+        "referenceLabel": "Iz 48, 17-19",
+        "publishedAt": "2026-12-10T23:00:09+00:00"
+      }
+    ],
+    "ps_1": [
+      {
+        "videoId": "I5ZYLSEAgCE",
+        "title": "Knotki [#183] Maruda || 11.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 11.12.2026: Ps 1, 1-2. 3. 4 i 6 (R.: por. J 8, 12)",
+        "liturgicalDate": "2026-12-11",
+        "referenceLabel": "Ps 1, 1-2. 3. 4 i 6 (R.: por. J 8, 12)",
+        "publishedAt": "2026-12-10T23:00:09+00:00"
+      }
+    ],
+    "j_8": [
+      {
+        "videoId": "I5ZYLSEAgCE",
+        "title": "Knotki [#183] Maruda || 11.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 11.12.2026: Ps 1, 1-2. 3. 4 i 6 (R.: por. J 8, 12)",
+        "liturgicalDate": "2026-12-11",
+        "referenceLabel": "Ps 1, 1-2. 3. 4 i 6 (R.: por. J 8, 12)",
+        "publishedAt": "2026-12-10T23:00:09+00:00"
+      }
+    ],
+    "mt_11": [
+      {
+        "videoId": "I5ZYLSEAgCE",
+        "title": "Knotki [#183] Maruda || 11.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 11.12.2026: Mt 11, 16-19",
+        "liturgicalDate": "2026-12-11",
+        "referenceLabel": "Mt 11, 16-19",
+        "publishedAt": "2026-12-10T23:00:09+00:00"
+      },
+      {
+        "videoId": "rBTDwfzgFgg",
+        "title": "Knotki [#182] Więcej || 10.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 10.12.2026: Mt 11, 11-15",
+        "liturgicalDate": "2026-12-10",
+        "referenceLabel": "Mt 11, 11-15",
+        "publishedAt": "2026-12-09T23:00:33+00:00"
+      },
+      {
+        "videoId": "5f3XY46Vrio",
+        "title": "Knotki [#181] Ogarnia || 09.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 09.12.2026: Mt 11, 28-30",
+        "liturgicalDate": "2026-12-09",
+        "referenceLabel": "Mt 11, 28-30",
+        "publishedAt": "2026-12-08T23:00:09+00:00"
+      }
+    ],
+    "iz_41": [
+      {
+        "videoId": "rBTDwfzgFgg",
+        "title": "Knotki [#182] Więcej || 10.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 10.12.2026: Iz 41, 13-20",
+        "liturgicalDate": "2026-12-10",
+        "referenceLabel": "Iz 41, 13-20",
+        "publishedAt": "2026-12-09T23:00:33+00:00"
+      }
+    ],
+    "ps_145": [
+      {
+        "videoId": "rBTDwfzgFgg",
+        "title": "Knotki [#182] Więcej || 10.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 10.12.2026: Ps 145 (144), 1bc i 9. 10-11. 12-13 (R.: por. 8)",
+        "liturgicalDate": "2026-12-10",
+        "referenceLabel": "Ps 145 (144), 1bc i 9. 10-11. 12-13 (R.: por. 8)",
+        "publishedAt": "2026-12-09T23:00:33+00:00"
+      }
+    ],
+    "iz_40": [
+      {
+        "videoId": "5f3XY46Vrio",
+        "title": "Knotki [#181] Ogarnia || 09.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 09.12.2026: Iz 40, 25-31",
+        "liturgicalDate": "2026-12-09",
+        "referenceLabel": "Iz 40, 25-31",
+        "publishedAt": "2026-12-08T23:00:09+00:00"
+      }
+    ],
+    "ps_103": [
+      {
+        "videoId": "5f3XY46Vrio",
+        "title": "Knotki [#181] Ogarnia || 09.12.2026",
+        "series": "Knotki",
+        "kind": "Komentarz codzienny",
+        "description": "Czytanie z 09.12.2026: Ps 103 (102), 1b-2. 3-4. 8 i 10 (R.: por. 1b)",
+        "liturgicalDate": "2026-12-09",
+        "referenceLabel": "Ps 103 (102), 1b-2. 3-4. 8 i 10 (R.: por. 1b)",
+        "publishedAt": "2026-12-08T23:00:09+00:00"
+      }
+    ]
+  }
+}

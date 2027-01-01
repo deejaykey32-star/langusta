@@ -55,3 +55,22 @@ export function normalizeSelectedDay(raw: unknown): number {
 export function isValidIsoDate(raw: unknown): raw is string {
   return typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw);
 }
+
+export const VALID_PLAN_MODES = [
+  '4year',
+  '1year',
+  'chronological',
+  'canonical',
+  'mcheyne',
+  'balanced_4',
+  'nt_psalms_180',
+  'nt_90',
+  'e100',
+] as const;
+
+export function normalizePlanMode(raw: unknown): string {
+  if (typeof raw === 'string' && (VALID_PLAN_MODES as readonly string[]).includes(raw)) {
+    return raw;
+  }
+  return '4year';
+}

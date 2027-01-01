@@ -4,6 +4,7 @@ import {
   jsonResponse,
   normalizeBookId,
   normalizeChapter,
+  normalizePlanMode,
   normalizeSelectedDay,
   normalizeSyncCode,
   optionsResponse,
@@ -51,7 +52,7 @@ function getTodayIso(): string {
 function mapProfile(profile: ProfileRow | null) {
   if (!profile) return null;
   return {
-    planMode: profile.plan_mode === '1year' ? '1year' : '4year',
+    planMode: normalizePlanMode(profile.plan_mode),
     theme: profile.theme === 'dark' ? 'dark' : 'light',
     translation:
       profile.translation === 'BW' || profile.translation === 'BG'
@@ -156,7 +157,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
       return jsonResponse({ error: 'Nieprawidłowy kod synchronizacji.' }, 400);
     }
 
-    const planMode = body.planMode === '1year' ? '1year' : '4year';
+    const planMode = normalizePlanMode(body.planMode);
     const theme = body.theme === 'dark' ? 'dark' : 'light';
     const translation =
       body.translation === 'BW' || body.translation === 'BG' ? body.translation : 'UBG18';
@@ -202,7 +203,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     }
 
     const p = body.profile || {};
-    const planMode = p.planMode === '1year' ? '1year' : '4year';
+    const planMode = normalizePlanMode(p.planMode);
     const theme = p.theme === 'dark' ? 'dark' : 'light';
     const translation =
       p.translation === 'BW' || p.translation === 'BG' ? p.translation : 'UBG18';

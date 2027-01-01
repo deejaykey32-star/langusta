@@ -7,8 +7,13 @@ import {
   type YouTubeVideoDto,
 } from './_shared';
 import { matchesBookAndChapter, type BookMatchTarget } from './_videoMatcher';
+import {
+  getChannelVideosForChapter,
+  syncLangustaChannelVideos,
+  type SyncedChannelVideoDto,
+} from './_channelSync';
 
-export const onRequestGet: PagesFunction<Env> = async ({ request }) => {
+export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
   const url = new URL(request.url);
   const bookId = String(url.searchParams.get('bookId') || '').trim().toLowerCase();
   const bookName = String(url.searchParams.get('bookName') || '').trim().slice(0, 80);
@@ -39,10 +44,19 @@ export const onRequestGet: PagesFunction<Env> = async ({ request }) => {
     ? `Langusta na Palmie CNN "${bookAbbr || bookName} ${chapter}"`
     : `Langusta na Palmie "${bookAbbr || bookName} ${chapter}"`;
 
-  const [rawPrimary, rawRelated] = await Promise.all([
+  const [rawPrimary, rawRelated, channelFeedVideos] = await Promise.all([
     searchYouTubeRaw(primaryQuery),
     searchYouTubeRaw(relatedQuery),
+    env?.DB && bookId
+      ? getChannelVideosForChapter(env.DB, bookId, chapter)
+      : Promise.resolve([] as SyncedChannelVideoDto[]),
   ]);
+
+  if (env?.DB) {
+    waitUntil(
+      syncLangustaChannelVideos(env.DB, { force: false, maxOpokaLookups: 4 }).catch(() => {})
+    );
+  }
   let candidates = rawPrimary;
 
   let scored = candidates
@@ -121,6 +135,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request }) => {
   return jsonResponse({
     primary: finalPrimary,
     related: relatedCandidates,
+    channelFeedVideos,
     searchUrl: `https://www.youtube.com/@Langustanapalmie/search?query=${encodeURIComponent(
       `${bookName} ${padded}`
     )}`,

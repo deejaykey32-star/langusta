@@ -1,14 +1,24 @@
 import verifiedChaptersJson from './verifiedChapters.json';
 import verifiedRelatedVideosJson from './verifiedRelatedVideos.json';
+import knotkiVideosJson from './knotkiVideos.json';
 
 export interface CuratedVideoLink {
   title: string;
   series: string;
-  kind: 'Rekolekcje' | 'Konferencja' | 'Czytanie' | 'Podcast' | 'Komentarz niedzielny' | 'Vlog';
+  kind:
+    | 'Rekolekcje'
+    | 'Konferencja'
+    | 'Czytanie'
+    | 'Podcast'
+    | 'Komentarz niedzielny'
+    | 'Komentarz codzienny'
+    | 'Vlog';
   description: string;
   videoId: string; // Guaranteed verified YouTube video ID from @Langustanapalmie
   duration?: string;
   thumbnail?: string;
+  liturgicalDate?: string | null;
+  referenceLabel?: string;
   searchQuery: string;
 }
 
@@ -19,6 +29,34 @@ interface StoredRelatedEntry {
   kind: CuratedVideoLink['kind'];
   description: string;
   duration?: string;
+  liturgicalDate?: string | null;
+  referenceLabel?: string;
+}
+
+export interface KnotkiSeedChapterRef {
+  bookId: string;
+  chapter: number;
+  referenceLabel: string;
+}
+
+export interface KnotkiSeedVideo {
+  videoId: string;
+  title: string;
+  series: string;
+  kind: string;
+  description: string;
+  liturgicalDate: string | null;
+  publishedAt: string | null;
+  thumbnail: string;
+  chapters: KnotkiSeedChapterRef[];
+}
+
+interface KnotkiSeedPayload {
+  generatedAt?: string;
+  episodeCount?: number;
+  chapterCount?: number;
+  latest?: KnotkiSeedVideo[];
+  byChapter?: Record<string, StoredRelatedEntry[]>;
 }
 
 /**
@@ -34,22 +72,29 @@ export const VERIFIED_READING_VIDEOS: Record<string, string> = {
 };
 
 const VERIFIED_RELATED_MAP = verifiedRelatedVideosJson as Record<string, StoredRelatedEntry[]>;
+const KNOTKI_PAYLOAD = knotkiVideosJson as KnotkiSeedPayload;
+const KNOTKI_BY_CHAPTER = KNOTKI_PAYLOAD.byChapter || {};
+
+export const LATEST_KNOTKI_SEED: KnotkiSeedVideo[] = Array.isArray(KNOTKI_PAYLOAD.latest)
+  ? KNOTKI_PAYLOAD.latest
+  : [];
 
 /**
  * Complete deduplicated list of all tracked YouTube video IDs across all 73 Bible books
  * and verified related Langusta na Palmie series (CNN, Pachnidła, Straszne rekolekcje,
- * Plaster miodu, Mleko i miód, Bestiariusz, etc.).
+ * Plaster miodu, Mleko i miód, Bestiariusz, Knotki, etc.).
  */
 export const ALL_TRACKED_VIDEO_IDS: string[] = Array.from(
   new Set([
     ...Object.values(VERIFIED_READING_VIDEOS),
     ...Object.values(VERIFIED_RELATED_MAP).flatMap((list) => list.map((it) => it.videoId)),
+    ...Object.values(KNOTKI_BY_CHAPTER).flatMap((list) => list.map((it) => it.videoId)),
   ])
 );
 
 /**
  * Returns ONLY verified, directly playable related @Langustanapalmie videos for a given chapter,
- * guaranteed to never duplicate the chapter's primary reading video.
+ * including daily "Knotki" episodes mapped by liturgical date, never duplicating the primary video.
  */
 export function getCuratedRelatedVideos(
   bookId: string,
@@ -58,8 +103,11 @@ export function getCuratedRelatedVideos(
 ): CuratedVideoLink[] {
   const key = `${bookId}_${chapter}`;
   const primaryId = VERIFIED_READING_VIDEOS[key];
-  const entries = VERIFIED_RELATED_MAP[key];
-  if (!Array.isArray(entries) || entries.length === 0) {
+  const knotkiEntries = Array.isArray(KNOTKI_BY_CHAPTER[key]) ? KNOTKI_BY_CHAPTER[key] : [];
+  const baseEntries = Array.isArray(VERIFIED_RELATED_MAP[key]) ? VERIFIED_RELATED_MAP[key] : [];
+  const entries = [...knotkiEntries, ...baseEntries];
+
+  if (entries.length === 0) {
     return [];
   }
 
@@ -75,6 +123,8 @@ export function getCuratedRelatedVideos(
       kind: entry.kind,
       description: entry.description,
       duration: entry.duration,
+      liturgicalDate: entry.liturgicalDate ?? null,
+      referenceLabel: entry.referenceLabel,
       thumbnail: `https://i.ytimg.com/vi/${entry.videoId}/hqdefault.jpg`,
       searchQuery: `Langusta na Palmie ${entry.title}`,
     });

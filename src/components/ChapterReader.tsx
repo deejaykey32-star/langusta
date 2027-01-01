@@ -2,10 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   Check,
   ExternalLink,
   Loader2,
+  Pause,
   Play,
+  RefreshCw,
+  RotateCcw,
+  RotateCw,
   Save,
   StickyNote,
   Trash2,
@@ -42,6 +47,34 @@ interface ActiveMedia {
   searchUrl: string;
 }
 
+export interface PreferredVideoSelection {
+  videoId: string;
+  title: string;
+  series: string;
+  kind: string;
+  subtitle?: string;
+}
+
+interface ChannelFeedVideo {
+  videoId: string;
+  title: string;
+  series: string;
+  kind: string;
+  description: string;
+  liturgicalDate?: string | null;
+  publishedAt?: string | null;
+  thumbnail?: string;
+  referenceLabel?: string;
+}
+
+function formatTimeSec(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+  const total = Math.floor(seconds);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
 interface ChapterReaderProps {
   bookId: string;
   chapter: number;
@@ -49,6 +82,8 @@ interface ChapterReaderProps {
   noteText: string;
   translation: TranslationCode;
   orderedChapters: ChapterRef[];
+  preferredVideo?: PreferredVideoSelection | null;
+  onClearPreferredVideo?: () => void;
   onToggleRead: (bookId: string, chapter: number) => void;
   onSaveNote: (bookId: string, chapter: number, noteText: string) => Promise<boolean>;
   onTranslationChange: (code: TranslationCode) => void;
@@ -63,6 +98,8 @@ export function ChapterReader({
   noteText,
   translation,
   orderedChapters,
+  preferredVideo = null,
+  onClearPreferredVideo,
   onToggleRead,
   onSaveNote,
   onTranslationChange,
@@ -72,6 +109,8 @@ export function ChapterReader({
   const book = BOOKS_BY_ID[bookId] || BOOKS_BY_ID['mt'];
   const sectionMeta = PLAN_SECTIONS.find((s) => s.id === book.section);
   const playerRef = useRef<SyncedYouTubePlayerHandle | null>(null);
+  const playerSectionRef = useRef<HTMLDivElement | null>(null);
+  const lastPostMsgRef = useRef<number>(0);
 
   const [verses, setVerses] = useState<BibleVerse[]>([]);
   const [bibleLoading, setBibleLoading] = useState(false);
@@ -79,6 +118,8 @@ export function ChapterReader({
 
   const [primaryVideo, setPrimaryVideo] = useState<YouTubeVideoItem | null>(null);
   const [discoveredRelated, setDiscoveredRelated] = useState<YouTubeVideoItem[]>([]);
+  const [channelFeedVideos, setChannelFeedVideos] = useState<ChannelFeedVideo[]>([]);
+  const [isSyncingFeed, setIsSyncingFeed] = useState(false);
   const [youtubeSearchUrl, setYoutubeSearchUrl] = useState<string>('');
   const [videoLoading, setVideoLoading] = useState(false);
   const [resolvingCardIdx, setResolvingCardIdx] = useState<number | null>(null);
@@ -91,6 +132,134 @@ export function ChapterReader({
     isPlaying: false,
     playbackRate: 1,
   });
+  const [hasStartedPlayback, setHasStartedPlayback] = useState(false);
+  const [isPlayerOutOfView, setIsPlayerOutOfView] = useState(false);
+
+  const playerStateRef = useRef(playerState);
+  playerStateRef.current = playerState;
+
+  // Track if playback ever started for the active video
+  useEffect(() => {
+    setHasStartedPlayback(false);
+  }, [activeMedia?.videoId]);
+
+  useEffect(() => {
+    if (playerState.isPlaying || playerState.currentTime > 0.3) {
+      setHasStartedPlayback(true);
+    }
+  }, [playerState.isPlaying, playerState.currentTime]);
+
+  // Observe whether player scrolled out of viewport
+  useEffect(() => {
+    const el = playerSectionRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) {
+          setIsPlayerOutOfView(!entry.isIntersecting);
+        }
+      },
+      { threshold: 0.15 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [activeMedia?.videoId]);
+
+  // Space bar toggles play/pause when not typing in an input/control
+  useEffect(() => {
+    if (!activeMedia) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Space') return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName || '';
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        tag === 'BUTTON' ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      e.preventDefault();
+      if (playerStateRef.current.isPlaying) {
+        playerRef.current?.pause();
+      } else {
+        playerRef.current?.play();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeMedia]);
+
+  // Two-way postMessage bridge with parent portal (widokinaraj.pl) for floating pause control
+  useEffect(() => {
+    const isActive = Boolean(activeMedia && (hasStartedPlayback || playerState.isPlaying));
+    const now = Date.now();
+    const forceSend = lastPostMsgRef.current === 0 || !isActive;
+    if (!forceSend && now - lastPostMsgRef.current < 350) return;
+    lastPostMsgRef.current = now;
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage(
+          {
+            type: 'LANGUSTA_PLAYBACK_STATE',
+            active: isActive,
+            isPlaying: playerState.isPlaying,
+            currentTime: playerState.currentTime,
+            duration: playerState.duration,
+            title: activeMedia?.title || '',
+            chapterLabel: `${book.abbr} ${chapter}`,
+          },
+          '*'
+        );
+      }
+    } catch {
+      // ignore cross-origin issues
+    }
+  }, [
+    activeMedia,
+    book.abbr,
+    chapter,
+    hasStartedPlayback,
+    playerState.currentTime,
+    playerState.duration,
+    playerState.isPlaying,
+  ]);
+
+  useEffect(() => {
+    const onMessage = (ev: MessageEvent) => {
+      const data = ev.data;
+      if (!data || data.type !== 'DROGA365_PLAYBACK_COMMAND') return;
+      if (data.command === 'pause') playerRef.current?.pause();
+      else if (data.command === 'play') playerRef.current?.play();
+      else if (data.command === 'toggle') {
+        if (playerStateRef.current.isPlaying) playerRef.current?.pause();
+        else playerRef.current?.play();
+      } else if (data.command === 'seek_delta' && typeof data.delta === 'number') {
+        playerRef.current?.seekTo(playerStateRef.current.currentTime + data.delta);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
+  // Reset parent playback bar when leaving reader
+  useEffect(() => {
+    return () => {
+      try {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage(
+            { type: 'LANGUSTA_PLAYBACK_STATE', active: false, isPlaying: false, currentTime: 0, duration: 0, title: '', chapterLabel: '' },
+            '*'
+          );
+        }
+      } catch {
+        // ignore
+      }
+    };
+  }, []);
 
   const [noteDraft, setNoteDraft] = useState(noteText);
   const [noteSaving, setNoteSaving] = useState(false);
@@ -195,7 +364,15 @@ export function ChapterReader({
     )}`;
     setYoutubeSearchUrl(fallbackSearchUrl);
 
-    if (verifiedId) {
+    if (preferredVideo?.videoId) {
+      setActiveMedia({
+        videoId: preferredVideo.videoId,
+        title: preferredVideo.title,
+        subtitle: preferredVideo.subtitle || `${preferredVideo.series} · Langusta na palmie`,
+        kind: preferredVideo.kind || 'Komentarz codzienny',
+        searchUrl: fallbackSearchUrl,
+      });
+    } else if (verifiedId) {
       setActiveMedia({
         videoId: verifiedId,
         title: `${book.name} || Rozdział ${String(chapter).padStart(2, '0')}`,
@@ -226,17 +403,20 @@ export function ChapterReader({
         if (data.searchUrl) setYoutubeSearchUrl(data.searchUrl);
         if (data.primary) {
           setPrimaryVideo(data.primary);
-          setActiveMedia({
-            videoId: data.primary.videoId,
-            title: data.primary.title,
-            subtitle: `${data.primary.channel}${data.primary.duration ? ` · ${data.primary.duration}` : ''}`,
-            kind: 'Lektura rozdziału',
-            searchUrl: data.searchUrl || fallbackSearchUrl,
-          });
+          if (!preferredVideo?.videoId) {
+            setActiveMedia({
+              videoId: data.primary.videoId,
+              title: data.primary.title,
+              subtitle: `${data.primary.channel}${data.primary.duration ? ` · ${data.primary.duration}` : ''}`,
+              kind: 'Lektura rozdziału',
+              searchUrl: data.searchUrl || fallbackSearchUrl,
+            });
+          }
         } else {
           setPrimaryVideo(null);
         }
         setDiscoveredRelated(Array.isArray(data.related) ? data.related : []);
+        setChannelFeedVideos(Array.isArray(data.channelFeedVideos) ? data.channelFeedVideos : []);
       } catch {
         // graceful fallback to search link
       } finally {
@@ -248,7 +428,31 @@ export function ChapterReader({
     return () => {
       cancelled = true;
     };
-  }, [book.id, book.name, book.searchName, chapter]);
+  }, [book.id, book.name, book.searchName, chapter, preferredVideo?.videoId]);
+
+  const handleRefreshYouTubeFeed = useCallback(async () => {
+    setIsSyncingFeed(true);
+    try {
+      await fetch('/api/youtube/sync-channel?force=1', { method: 'POST' });
+      const qs = new URLSearchParams({
+        bookId: book.id,
+        bookName: book.searchName,
+        bookAbbr: book.abbr,
+        chapter: String(chapter),
+      });
+      const resp = await fetch(`/api/youtube/chapter?${qs.toString()}`);
+      if (resp.ok) {
+        const data = await resp.json();
+        if (Array.isArray(data.channelFeedVideos)) {
+          setChannelFeedVideos(data.channelFeedVideos);
+        }
+      }
+    } catch {
+      // ignore
+    } finally {
+      setIsSyncingFeed(false);
+    }
+  }, [book.id, book.searchName, book.abbr, chapter]);
 
   // 3. Automatically load cached transcript or generate full verbatim transcript for EVERY opened video
   useEffect(() => {
@@ -421,9 +625,46 @@ export function ChapterReader({
   const primaryVideoIdFallback =
     primaryVideo?.videoId || VERIFIED_READING_VIDEOS[`${book.id}_${chapter}`] || '';
 
+  const combinedCuratedSeries = useMemo(() => {
+    const seen = new Set<string>();
+    const list: Array<{
+      videoId: string;
+      title: string;
+      series: string;
+      kind: string;
+      description: string;
+      duration?: string;
+      thumbnail?: string;
+      liturgicalDate?: string | null;
+      referenceLabel?: string;
+      searchQuery: string;
+    }> = [];
+    for (const fv of channelFeedVideos) {
+      if (!fv.videoId || fv.videoId === primaryVideoIdFallback || seen.has(fv.videoId)) continue;
+      seen.add(fv.videoId);
+      list.push({
+        videoId: fv.videoId,
+        title: fv.title,
+        series: fv.series,
+        kind: fv.kind,
+        description: fv.description,
+        liturgicalDate: fv.liturgicalDate ?? null,
+        referenceLabel: fv.referenceLabel,
+        thumbnail: fv.thumbnail || `https://i.ytimg.com/vi/${fv.videoId}/hqdefault.jpg`,
+        searchQuery: `Langusta na Palmie ${fv.title}`,
+      });
+    }
+    for (const cs of curatedSeries) {
+      if (!cs.videoId || cs.videoId === primaryVideoIdFallback || seen.has(cs.videoId)) continue;
+      seen.add(cs.videoId);
+      list.push(cs);
+    }
+    return list;
+  }, [channelFeedVideos, curatedSeries, primaryVideoIdFallback]);
+
   const curatedVideoIds = useMemo(
-    () => new Set(curatedSeries.map((c) => c.videoId)),
-    [curatedSeries]
+    () => new Set(combinedCuratedSeries.map((c) => c.videoId)),
+    [combinedCuratedSeries]
   );
 
   const uniqueDiscoveredRelated = useMemo(
@@ -440,8 +681,14 @@ export function ChapterReader({
     playerRef.current?.seekTo(seconds);
   }, []);
 
+  const showFloatingBar = Boolean(activeMedia && (hasStartedPlayback || isPlayerOutOfView));
+  const progressPct =
+    playerState.duration > 0
+      ? Math.min(100, Math.max(0, (playerState.currentTime / playerState.duration) * 100))
+      : 0;
+
   return (
-    <article className="space-y-8">
+    <article className="space-y-8 pb-24">
       {/* Reader Header */}
       <div className="flex flex-wrap items-end justify-between gap-6 pb-6 border-b border-[var(--line)]">
         <div className="space-y-2">
@@ -517,7 +764,7 @@ export function ChapterReader({
       {/* Main 2-column video + related series layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left: Embedded YouTube Player */}
-        <div className="lg:col-span-8 space-y-4">
+        <div ref={playerSectionRef} className="lg:col-span-8 space-y-4 scroll-mt-20">
           {activeMedia ? (
             <>
               <SyncedYouTubePlayer
@@ -541,6 +788,7 @@ export function ChapterReader({
                     <button
                       type="button"
                       onClick={() => {
+                        onClearPreferredVideo?.();
                         setPlayerState({ currentTime: 0, duration: 0, isPlaying: false, playbackRate: 1 });
                         setActiveMedia({
                           videoId: primaryVideoIdFallback,
@@ -600,26 +848,52 @@ export function ChapterReader({
         {/* Right: Curated Thematic Series & Additional Related Videos */}
         <aside className="lg:col-span-4 space-y-6">
           <div className="space-y-4">
-            <h3 className="font-display text-lg font-semibold text-[var(--ink)] pb-2 border-b border-[var(--line)]">
-              Powiązane serie i komentarze
-            </h3>
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--line)]">
+              <h3 className="font-display text-lg font-semibold text-[var(--ink)]">
+                Powiązane serie i komentarze
+              </h3>
+              <button
+                type="button"
+                onClick={() => void handleRefreshYouTubeFeed()}
+                disabled={isSyncingFeed}
+                title="Sprawdź nowe odcinki (m.in. Knotki) z kanału @Langustanapalmie"
+                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium border border-[var(--line)] bg-[var(--surface)] text-[var(--ink-secondary)] hover:text-[var(--ink)] rounded cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3 h-3 ${isSyncingFeed ? 'animate-spin' : ''}`} />
+                <span>Nowe YT</span>
+              </button>
+            </div>
             <p className="text-xs text-[var(--ink-muted)] leading-relaxed">
               Wyłącznie nagrania odnoszące się bezpośrednio do fragmentu{' '}
-              <span className="text-[var(--ink)] font-medium">{book.abbr} {chapter}</span>.
+              <span className="text-[var(--ink)] font-medium">{book.abbr} {chapter}</span>{' '}
+              (w tym codzienna seria <strong>Knotki</strong>).
             </p>
 
-            {curatedSeries.length > 0 ? (
+            {combinedCuratedSeries.length > 0 ? (
               <div className="space-y-2.5">
-                {curatedSeries.map((item, idx) => {
+                {combinedCuratedSeries.map((item, idx) => {
                   const isSelected = Boolean(item.videoId && activeMedia?.videoId === item.videoId);
+                  const isKnotki = item.series.toLowerCase().includes('knotki');
                   return (
                     <button
                       key={`${item.videoId}-${idx}`}
                       type="button"
-                      onClick={() => void handlePlayCurated(idx)}
+                      onClick={() => {
+                        setPlayerState({ currentTime: 0, duration: 0, isPlaying: false, playbackRate: 1 });
+                        setActiveMedia({
+                          videoId: item.videoId,
+                          title: item.title,
+                          subtitle: `${item.series} · Langusta na palmie${item.duration ? ` · ${item.duration}` : ''}`,
+                          kind: item.kind,
+                          searchUrl: `https://www.youtube.com/watch?v=${item.videoId}`,
+                        });
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
                       className={`w-full text-left p-2.5 border rounded-md transition-colors flex items-start gap-3 cursor-pointer ${
                         isSelected
                           ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                          : isKnotki
+                          ? 'border-amber-500/45 bg-amber-500/5 hover:bg-amber-500/10'
                           : 'border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--surface-muted)]/60'
                       }`}
                     >
@@ -645,9 +919,31 @@ export function ChapterReader({
                       </div>
                       <div className="space-y-1 min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
-                          <span>{item.kind}</span>
-                          <span aria-hidden="true">·</span>
-                          <span className="truncate">{item.series}</span>
+                          <span
+                            className={
+                              isKnotki
+                                ? 'px-1.5 py-0.5 text-[10px] font-bold bg-amber-500/20 text-amber-800 dark:text-amber-300 rounded'
+                                : ''
+                            }
+                          >
+                            {isKnotki ? 'Knotki' : item.kind}
+                          </span>
+                          {!isKnotki && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="truncate">{item.series}</span>
+                            </>
+                          )}
+                          {item.liturgicalDate && (
+                            <span className="font-mono text-[10px]">
+                              {item.liturgicalDate.split('-').reverse().join('.')}
+                            </span>
+                          )}
+                          {item.referenceLabel && (
+                            <span className="text-[10px] font-medium text-[var(--accent)] truncate">
+                              {item.referenceLabel}
+                            </span>
+                          )}
                           {isSelected && (
                             <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-[var(--accent)] text-white dark:text-[#11100E] rounded">
                               Odtwarzane
@@ -799,6 +1095,105 @@ export function ChapterReader({
         onGenerateTranscript={() => void handleGenerateTranscript()}
         onSeekToSeconds={handleSeekToSeconds}
       />
+
+      {/* Floating Scroll Playback Control Bar (Pause / Resume / Seek / Back to Video) */}
+      {showFloatingBar && activeMedia && (
+        <div
+          id="floating-playback-bar"
+          role="region"
+          aria-label="Sterowanie odtwarzaniem filmu"
+          className="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-2xl rounded-2xl border border-[var(--accent)]/60 bg-[var(--surface)]/95 backdrop-blur-md shadow-2xl px-3 py-2.5 sm:px-4 sm:py-3"
+        >
+          {/* Thin clickable progress bar */}
+          {playerState.duration > 0 && (
+            <div
+              className="w-full h-1.5 rounded-full bg-[var(--surface-muted)] overflow-hidden mb-2 cursor-pointer"
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+                playerRef.current?.seekTo(ratio * playerState.duration);
+              }}
+              title="Kliknij, aby przewinąć film"
+            >
+              <div
+                className="h-full bg-[var(--accent)] transition-all duration-150"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                id="floating-btn-pause-toggle"
+                onClick={() => {
+                  if (playerState.isPlaying) {
+                    playerRef.current?.pause();
+                  } else {
+                    playerRef.current?.play();
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--accent)] text-white dark:text-[#11100E] text-xs font-bold shadow-sm hover:opacity-90 cursor-pointer whitespace-nowrap"
+                aria-label={playerState.isPlaying ? 'Pauza' : 'Wznów odtwarzanie'}
+              >
+                {playerState.isPlaying ? (
+                  <>
+                    <Pause className="w-3.5 h-3.5 fill-current" />
+                    <span>Pauza</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>Wznów</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => playerRef.current?.seekTo(playerState.currentTime - 10)}
+                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-[var(--line)] bg-[var(--canvas)] text-[var(--ink-secondary)] hover:text-[var(--ink)] text-xs font-mono cursor-pointer"
+                title="Cofnij o 10 sekund"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>-10s</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => playerRef.current?.seekTo(playerState.currentTime + 10)}
+                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-[var(--line)] bg-[var(--canvas)] text-[var(--ink-secondary)] hover:text-[var(--ink)] text-xs font-mono cursor-pointer"
+                title="Do przodu o 10 sekund"
+              >
+                <RotateCw className="w-3.5 h-3.5" />
+                <span>+10s</span>
+              </button>
+            </div>
+
+            <div className="min-w-0 flex-1 text-left">
+              <div className="text-xs font-semibold text-[var(--ink)] truncate">
+                {activeMedia.title}
+              </div>
+              <div className="text-[11px] font-mono tabular-nums text-[var(--ink-muted)] truncate">
+                {formatTimeSec(playerState.currentTime)}
+                {playerState.duration > 0 ? ` / ${formatTimeSec(playerState.duration)}` : ''}
+                <span className="ml-1.5 font-sans">· {book.abbr} {chapter}</span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => playerSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-[var(--line)] bg-[var(--canvas)] text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-muted)] cursor-pointer shrink-0 whitespace-nowrap"
+              title="Wróć do odtwarzacza wideo"
+            >
+              <ArrowUp className="w-3.5 h-3.5" />
+              <span className="hidden xs:inline">Film</span>
+            </button>
+          </div>
+        </div>
+      )}
     </article>
   );
 }

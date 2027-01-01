@@ -4,11 +4,13 @@ import { DEFAULT_SYNC_CODE, useReadingStore } from './hooks/useReadingStore';
 import {
   computeCurrentDayNumber,
   getMaxPlanDays,
+  getOrderedChaptersForPlan,
   getOrderedFourYearChapters,
   getPlanTracks,
+  getReadingPlanMeta,
 } from './data/readingPlans';
 import { StagesView, TodayView, TracksView } from './components/PlanViews';
-import { ChapterReader } from './components/ChapterReader';
+import { ChapterReader, type PreferredVideoSelection } from './components/ChapterReader';
 import { TranscriptSyncButton } from './components/TranscriptSyncButton';
 import { downloadReadingPlanPdf } from './utils/readingPlanPdf';
 
@@ -19,19 +21,28 @@ export default function App() {
   const [view, setView] = useState<AppView>('today');
   const [activeBookId, setActiveBookId] = useState<string>(store.lastBookId || 'mt');
   const [activeChapter, setActiveChapter] = useState<number>(store.lastChapter || 1);
+  const [preferredVideo, setPreferredVideo] = useState<PreferredVideoSelection | null>(null);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [codeInput, setCodeInput] = useState('');
   const [copied, setCopied] = useState(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
   const tracks = useMemo(() => getPlanTracks(store.planMode), [store.planMode]);
-  const orderedChapters = useMemo(() => getOrderedFourYearChapters(), []);
+  const planMeta = useMemo(() => getReadingPlanMeta(store.planMode), [store.planMode]);
+  const orderedChapters = useMemo(() => {
+    const planOrdered = getOrderedChaptersForPlan(store.planMode);
+    if (planOrdered.some((c) => c.bookId === activeBookId && c.chapter === activeChapter)) {
+      return planOrdered;
+    }
+    return getOrderedFourYearChapters();
+  }, [store.planMode, activeBookId, activeChapter]);
   const maxDays = useMemo(() => getMaxPlanDays(tracks), [tracks]);
   const selectedDay = Math.min(maxDays, Math.max(1, store.selectedDay));
 
-  const openChapter = (bookId: string, chapter: number) => {
+  const openChapter = (bookId: string, chapter: number, video?: PreferredVideoSelection) => {
     setActiveBookId(bookId);
     setActiveChapter(chapter);
+    setPreferredVideo(video ?? null);
     store.setLastOpened(bookId, chapter);
     setView('reader');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -92,8 +103,8 @@ export default function App() {
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[var(--ink-secondary)]">
             {([
               ['today', 'Dzisiaj'],
-              ['stages', 'Plan 4-letni'],
-              ['tracks', 'Tory'],
+              ['stages', '13 etapów'],
+              ['tracks', `Tory (${planMeta.trackCount})`],
               ['reader', 'Czytnik'],
             ] as const).map(([id, label]) => (
               <button
@@ -257,10 +268,12 @@ export default function App() {
             noteText={store.getChapterNote(activeBookId, activeChapter)}
             translation={store.translation}
             orderedChapters={orderedChapters}
+            preferredVideo={preferredVideo}
+            onClearPreferredVideo={() => setPreferredVideo(null)}
             onToggleRead={(b, c) => void store.toggleChapterRead(b, c)}
             onSaveNote={store.saveChapterNote}
             onTranslationChange={store.setTranslation}
-            onSelectChapter={openChapter}
+            onSelectChapter={(b, c) => openChapter(b, c)}
             onBackToPlan={() => setView('today')}
           />
         )}
