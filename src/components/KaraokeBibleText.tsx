@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookOpen,
   Check,
   Copy,
   Loader2,
+  MessageSquareText,
   Minus,
   Plus,
   RotateCcw,
@@ -275,24 +277,6 @@ export function KaraokeBibleText({
     return { wordIndex: idx, letterProgress: prog };
   }, [flatTranscriptWords, playerState.currentTime, playerState.isPlaying]);
 
-  // Group consecutive transcript segments by section kind for clean editorial reading flow
-  const groupedTranscriptBlocks = useMemo(() => {
-    const blocks: Array<{
-      section: TranscriptSectionKind | null;
-      segmentIndices: number[];
-    }> = [];
-    transcriptSegments.forEach((seg, sIdx) => {
-      const sec = seg.section || null;
-      const last = blocks[blocks.length - 1];
-      if (!last || last.section !== sec) {
-        blocks.push({ section: sec, segmentIndices: [sIdx] });
-      } else {
-        last.segmentIndices.push(sIdx);
-      }
-    });
-    return blocks;
-  }, [transcriptSegments]);
-
   // Map transcript word timings onto Bible chapter words when possible
   const alignedBibleWordTimings = useMemo(() => {
     if (flatTranscriptWords.length === 0 || allWords.length === 0) return null;
@@ -376,6 +360,77 @@ export function KaraokeBibleText({
 
     return filled;
   }, [allWords, flatTranscriptWords, introOffsetSec, playerState.duration]);
+
+  // Rozdzielenie transkrypcji na DWA OSOBNE BLOKI:
+  // 1) Czytany rozdział Biblii (chapterSegIndices)
+  // 2) Komentarz o. Adama Szustaka OP (commentarySegIndices)
+  const transcriptTwoBlocks = useMemo(() => {
+    const chapterSegIndices: number[] = [];
+    const commentarySegIndices: number[] = [];
+
+    if (transcriptSegments.length === 0) {
+      return { chapterSegIndices, commentarySegIndices };
+    }
+
+    const hasExplicitReading = transcriptSegments.some((s) => s.section === 'czytanie');
+    const hasExplicitCommentary = transcriptSegments.some(
+      (s) => s.section === 'komentarz' || s.section === 'wstep'
+    );
+
+    if (hasExplicitReading) {
+      transcriptSegments.forEach((seg, idx) => {
+        if (seg.section === 'czytanie') {
+          chapterSegIndices.push(idx);
+        } else {
+          commentarySegIndices.push(idx);
+        }
+      });
+      return { chapterSegIndices, commentarySegIndices };
+    }
+
+    // Jeśli napisy nie mają jawnych etykiet sekcji — dopasuj granice czytania na podstawie tekstu Biblii
+    if (alignedBibleWordTimings && alignedBibleWordTimings.length > 0) {
+      const readStart = alignedBibleWordTimings[0];
+      const readEnd = alignedBibleWordTimings[alignedBibleWordTimings.length - 1];
+      transcriptSegments.forEach((seg, idx) => {
+        const segMid = (seg.start + Math.max(seg.start, seg.end)) / 2;
+        if (segMid >= readStart - 1.5 && segMid <= readEnd + 2.5) {
+          chapterSegIndices.push(idx);
+        } else {
+          commentarySegIndices.push(idx);
+        }
+      });
+      if (chapterSegIndices.length > 0) {
+        return { chapterSegIndices, commentarySegIndices };
+      }
+    }
+
+    // Heurystyka dla nagrań bez tekstu biblijnego (np. księgi deuterokanoniczne lub czyste napisy YT)
+    if (!hasExplicitCommentary && transcriptSegments.length > 2) {
+      const endCueRe =
+        /\b(oto\s+słowo|słowo\s+pańskie|koniec\s+rozdziału|przejdźmy\s+do\s+komentarza|no\s+to\s+teraz|no\s+dobrze|słuchajcie|moi\s+kochani\s+co\s+tu)\b/i;
+      let splitIdx = -1;
+      for (let i = 1; i < transcriptSegments.length - 1; i++) {
+        if (endCueRe.test(transcriptSegments[i].text)) {
+          splitIdx = i;
+          break;
+        }
+      }
+      if (splitIdx > 0) {
+        for (let i = 0; i < transcriptSegments.length; i++) {
+          if (i < splitIdx) chapterSegIndices.push(i);
+          else commentarySegIndices.push(i);
+        }
+        return { chapterSegIndices, commentarySegIndices };
+      }
+    }
+
+    // Gdy nagranie to sam komentarz (np. odcinek Knotki / rekolekcje)
+    transcriptSegments.forEach((_seg, idx) => {
+      commentarySegIndices.push(idx);
+    });
+    return { chapterSegIndices, commentarySegIndices };
+  }, [alignedBibleWordTimings, transcriptSegments]);
 
   // Compute exact current character position in Bible text
   const currentReadingState = useMemo(() => {
@@ -497,15 +552,20 @@ export function KaraokeBibleText({
 
   const handleCopyFullTranscript = async () => {
     if (!transcriptAvailable || transcriptSegments.length === 0) return;
-    const text = groupedTranscriptBlocks
-      .map((block) => {
-        const heading = block.section ? `[${SECTION_LABELS[block.section]}]\n` : '';
-        const body = block.segmentIndices
-          .map((i) => `${formatTimestamp(transcriptSegments[i].start)} ${transcriptSegments[i].text}`)
-          .join('\n');
-        return `${heading}${body}`;
-      })
-      .join('\n\n');
+    const parts: string[] = [];
+    if (transcriptTwoBlocks.chapterSegIndices.length > 0) {
+      const body = transcriptTwoBlocks.chapterSegIndices
+        .map((i) => `${formatTimestamp(transcriptSegments[i].start)} ${transcriptSegments[i].text}`)
+        .join('\n');
+      parts.push(`[BLOK 1: CZYTANY ROZDZIAŁ BIBLII — ${bookName} ${chapter}]\n${body}`);
+    }
+    if (transcriptTwoBlocks.commentarySegIndices.length > 0) {
+      const body = transcriptTwoBlocks.commentarySegIndices
+        .map((i) => `${formatTimestamp(transcriptSegments[i].start)} ${transcriptSegments[i].text}`)
+        .join('\n');
+      parts.push(`[BLOK 2: KOMENTARZ]\n${body}`);
+    }
+    const text = parts.join('\n\n');
 
     try {
       await navigator.clipboard.writeText(text);
@@ -747,32 +807,94 @@ export function KaraokeBibleText({
                 </div>
               </div>
 
-              {groupedTranscriptBlocks.map((block, bIdx) => (
-                <div key={`${block.section || 'all'}-${bIdx}`} className="space-y-4">
-                  {block.section && (
-                    <div className="pt-2 pb-1 border-b border-[var(--line)] flex items-center justify-between gap-2">
-                      <span className="font-display text-lg font-semibold text-[var(--ink)]">
-                        {SECTION_LABELS[block.section]}
-                      </span>
-                      <span className="text-xs font-mono tabular-nums text-[var(--ink-muted)]">
-                        {formatTimestamp(transcriptSegments[block.segmentIndices[0]].start)}
-                      </span>
-                    </div>
-                  )}
+              {/* Szybkie przejście między dwoma blokami transkrypcji */}
+              <div className="flex flex-wrap items-center gap-2">
+                {transcriptTwoBlocks.chapterSegIndices.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      document
+                        .getElementById('transcript-block-chapter')
+                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--accent)]/50 bg-[var(--accent-soft)]/50 text-xs font-semibold text-[var(--ink)] hover:opacity-90 cursor-pointer"
+                  >
+                    <BookOpen className="w-3.5 h-3.5 text-[var(--accent)]" />
+                    <span>Blok 1: Czytany rozdział</span>
+                    <span className="font-mono text-[11px] text-[var(--ink-muted)]">
+                      {formatTimestamp(transcriptSegments[transcriptTwoBlocks.chapterSegIndices[0]].start)}
+                    </span>
+                  </button>
+                )}
+                {transcriptTwoBlocks.commentarySegIndices.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      document
+                        .getElementById('transcript-block-commentary')
+                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] text-xs font-semibold text-[var(--ink)] hover:border-[var(--accent)] cursor-pointer"
+                  >
+                    <MessageSquareText className="w-3.5 h-3.5 text-[var(--accent)]" />
+                    <span>Blok 2: Komentarz</span>
+                    <span className="font-mono text-[11px] text-[var(--ink-muted)]">
+                      {formatTimestamp(transcriptSegments[transcriptTwoBlocks.commentarySegIndices[0]].start)}
+                    </span>
+                  </button>
+                )}
+              </div>
 
+              {/* BLOK 1: CZYTANY ROZDZIAŁ BIBLII */}
+              <div
+                id="transcript-block-chapter"
+                className="rounded-2xl border-2 border-[var(--accent)]/45 bg-[var(--accent-soft)]/25 p-5 sm:p-6 space-y-4 scroll-mt-24 shadow-xs"
+              >
+                <div className="pb-3 border-b border-[var(--accent)]/25 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-8 h-8 rounded-xl bg-[var(--accent)] text-white dark:text-[#11100E] flex items-center justify-center shrink-0">
+                      <BookOpen className="w-4 h-4" />
+                    </span>
+                    <div>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--accent)]">
+                        Blok 1 · Czytany rozdział Biblii
+                      </div>
+                      <h3 className="font-display text-lg font-semibold text-[var(--ink)] leading-snug">
+                        {bookName} · Rozdział {chapter}
+                      </h3>
+                    </div>
+                  </div>
+                  {transcriptTwoBlocks.chapterSegIndices.length > 0 && (
+                    <span className="text-xs font-mono tabular-nums px-2.5 py-1 rounded-lg bg-[var(--surface)] border border-[var(--line)] text-[var(--ink-muted)]">
+                      {formatTimestamp(
+                        transcriptSegments[transcriptTwoBlocks.chapterSegIndices[0]].start
+                      )}{' '}
+                      –{' '}
+                      {formatTimestamp(
+                        transcriptSegments[
+                          transcriptTwoBlocks.chapterSegIndices[
+                            transcriptTwoBlocks.chapterSegIndices.length - 1
+                          ]
+                        ].end
+                      )}
+                    </span>
+                  )}
+                </div>
+
+                {transcriptTwoBlocks.chapterSegIndices.length > 0 ? (
                   <div
                     className="font-reading leading-[1.85] space-y-3 text-[var(--ink)]"
-                    style={{ fontSize: `${fontScale * 1.06}rem` }}
+                    style={{ fontSize: `${fontScale * 1.08}rem` }}
                   >
-                    {block.segmentIndices.map((sIdx) => {
+                    {transcriptTwoBlocks.chapterSegIndices.map((sIdx) => {
                       const seg = transcriptSegments[sIdx];
                       const words = transcriptWordsBySeg[sIdx] || [];
                       const isCurrentSeg = sIdx === activeTranscriptSegIdx;
                       return (
                         <p
-                          key={`${seg.start}-${sIdx}`}
-                          className={`rounded px-2 py-1 -mx-2 transition-colors duration-150 ${
-                            isCurrentSeg ? 'bg-[var(--accent-soft)]/50' : ''
+                          key={`chapter-${seg.start}-${sIdx}`}
+                          className={`rounded-lg px-2.5 py-1.5 -mx-2.5 transition-colors duration-150 ${
+                            isCurrentSeg ? 'bg-[var(--accent-soft)]' : ''
                           }`}
                         >
                           <button
@@ -814,8 +936,124 @@ export function KaraokeBibleText({
                       );
                     })}
                   </div>
+                ) : (
+                  <div className="text-xs sm:text-sm text-[var(--ink-secondary)] leading-relaxed flex flex-wrap items-center justify-between gap-3">
+                    <span>
+                      To nagranie jest materiałem uzupełniającym / komentarzem bez pełnej lektury rozdziału.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setContentTab('bible')}
+                      className="px-3 py-1.5 rounded-lg border border-[var(--accent)] bg-[var(--surface)] text-xs font-semibold text-[var(--accent)] hover:opacity-90 cursor-pointer"
+                    >
+                      Otwórz tekst {bookName} {chapter}
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* BLOK 2: KOMENTARZ */}
+              <div
+                id="transcript-block-commentary"
+                className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6 space-y-4 scroll-mt-24 shadow-xs"
+              >
+                <div className="pb-3 border-b border-[var(--line)] flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-8 h-8 rounded-xl bg-[var(--surface-muted)] border border-[var(--line)] text-[var(--accent)] flex items-center justify-center shrink-0">
+                      <MessageSquareText className="w-4 h-4" />
+                    </span>
+                    <div>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
+                        Blok 2 · Komentarz
+                      </div>
+                      <h3 className="font-display text-lg font-semibold text-[var(--ink)] leading-snug">
+                        Komentarz o. Adama Szustaka OP
+                      </h3>
+                    </div>
+                  </div>
+                  {transcriptTwoBlocks.commentarySegIndices.length > 0 && (
+                    <span className="text-xs font-mono tabular-nums px-2.5 py-1 rounded-lg bg-[var(--surface-muted)] border border-[var(--line)] text-[var(--ink-muted)]">
+                      {formatTimestamp(
+                        transcriptSegments[transcriptTwoBlocks.commentarySegIndices[0]].start
+                      )}{' '}
+                      –{' '}
+                      {formatTimestamp(
+                        transcriptSegments[
+                          transcriptTwoBlocks.commentarySegIndices[
+                            transcriptTwoBlocks.commentarySegIndices.length - 1
+                          ]
+                        ].end
+                      )}
+                    </span>
+                  )}
                 </div>
-              ))}
+
+                {transcriptTwoBlocks.commentarySegIndices.length > 0 ? (
+                  <div
+                    className="font-reading leading-[1.85] space-y-3 text-[var(--ink)]"
+                    style={{ fontSize: `${fontScale * 1.06}rem` }}
+                  >
+                    {transcriptTwoBlocks.commentarySegIndices.map((sIdx) => {
+                      const seg = transcriptSegments[sIdx];
+                      const words = transcriptWordsBySeg[sIdx] || [];
+                      const isCurrentSeg = sIdx === activeTranscriptSegIdx;
+                      return (
+                        <p
+                          key={`commentary-${seg.start}-${sIdx}`}
+                          className={`rounded-lg px-2.5 py-1.5 -mx-2.5 transition-colors duration-150 ${
+                            isCurrentSeg ? 'bg-[var(--accent-soft)]/50' : ''
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => onSeekToSeconds(seg.start)}
+                            title="Przejdź do tego momentu w filmie"
+                            className="font-sans text-[11px] font-medium tabular-nums text-[var(--accent)] hover:underline mr-2 select-none cursor-pointer"
+                          >
+                            {formatTimestamp(seg.start)}
+                          </button>
+                          {seg.section === 'wstep' && (
+                            <span className="font-sans text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[var(--surface-muted)] text-[var(--ink-muted)] mr-2 select-none">
+                              {SECTION_LABELS.wstep}
+                            </span>
+                          )}
+                          {words.map((w) => {
+                            let status: 'unread' | 'current' | 'read' = 'unread';
+                            if (activeTranscriptState.wordIndex >= 0) {
+                              if (w.globalIndex < activeTranscriptState.wordIndex) {
+                                status = 'read';
+                              } else if (w.globalIndex === activeTranscriptState.wordIndex) {
+                                status = 'current';
+                              }
+                            }
+                            const isCurrent = status === 'current';
+                            return (
+                              <span
+                                key={w.globalIndex}
+                                ref={isCurrent ? activeTranscriptRef : undefined}
+                              >
+                                <HighlightedWord
+                                  text={w.text}
+                                  status={status}
+                                  letterProgress={
+                                    isCurrent ? activeTranscriptState.letterProgress : 0
+                                  }
+                                  mode={highlightMode}
+                                  onClick={() => onSeekToSeconds(w.start)}
+                                />{' '}
+                              </span>
+                            );
+                          })}
+                        </p>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-xs sm:text-sm text-[var(--ink-muted)]">
+                    W tym nagraniu transkrypcja obejmuje wyłącznie lekturę rozdziału Biblii.
+                  </p>
+                )}
+              </div>
             </div>
           )}
         </div>

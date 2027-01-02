@@ -850,13 +850,13 @@ export function ChapterReader({
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--line)]">
               <h3 className="font-display text-lg font-semibold text-[var(--ink)]">
-                Powiązane serie i komentarze
+                Materiał dodatkowy i uzupełniający
               </h3>
               <button
                 type="button"
                 onClick={() => void handleRefreshYouTubeFeed()}
                 disabled={isSyncingFeed}
-                title="Sprawdź nowe odcinki (m.in. Knotki) z kanału @Langustanapalmie"
+                title="Sprawdź nowe materiały uzupełniające (m.in. Knotki) z kanału @Langustanapalmie"
                 className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium border border-[var(--line)] bg-[var(--surface)] text-[var(--ink-secondary)] hover:text-[var(--ink)] rounded cursor-pointer disabled:opacity-50"
               >
                 <RefreshCw className={`w-3 h-3 ${isSyncingFeed ? 'animate-spin' : ''}`} />
@@ -864,9 +864,9 @@ export function ChapterReader({
               </button>
             </div>
             <p className="text-xs text-[var(--ink-muted)] leading-relaxed">
-              Wyłącznie nagrania odnoszące się bezpośrednio do fragmentu{' '}
+              Materiały dodatkowe i uzupełniające odnoszące się bezpośrednio do rozdziału{' '}
               <span className="text-[var(--ink)] font-medium">{book.abbr} {chapter}</span>{' '}
-              (w tym codzienna seria <strong>Knotki</strong>).
+              (w tym powiązane serie i odcinki <strong>Knotki</strong>).
             </p>
 
             {combinedCuratedSeries.length > 0 ? (

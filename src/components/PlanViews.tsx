@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -10,19 +10,15 @@ import {
   FileDown,
   Loader2,
   Pencil,
-  Play,
   Plus,
-  RefreshCw,
   Save,
   Search,
   StickyNote,
   Trash2,
   X,
-  Youtube,
 } from 'lucide-react';
 import {
   BIBLE_BOOKS,
-  BOOKS_BY_ID,
   PLAN_SECTIONS,
   TOTAL_CHAPTERS,
 } from '../data/bibleBooks';
@@ -36,7 +32,6 @@ import {
   type PlanMode,
   type PlanTrack,
 } from '../data/readingPlans';
-import { LATEST_KNOTKI_SEED, type KnotkiSeedVideo } from '../data/relatedSeries';
 import type { PreferredVideoSelection } from './ChapterReader';
 import type {
   BatchChapterUpdate,
@@ -109,59 +104,6 @@ export function TodayView({
     isChapterRead(r.bookId, r.chapter)
   ).length;
   const dayAvailableCount = dayReadings.length;
-
-  // Live synced YouTube & Knotki feed (Cloudflare D1 + instant seed fallback)
-  const [feedVideos, setFeedVideos] = useState<KnotkiSeedVideo[]>(LATEST_KNOTKI_SEED);
-  const [feedSyncing, setFeedSyncing] = useState(false);
-  const [feedLastSync, setFeedLastSync] = useState<string | null>(null);
-  const [feedNotice, setFeedNotice] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    async function loadFeed() {
-      try {
-        const res = await fetch('/api/youtube/sync-channel?limit=12');
-        if (!res.ok) return;
-        const data = await res.json();
-        if (cancelled) return;
-        if (Array.isArray(data.latestVideos) && data.latestVideos.length > 0) {
-          setFeedVideos(data.latestVideos);
-        }
-        if (data.lastSyncAt) setFeedLastSync(data.lastSyncAt);
-      } catch {
-        // keep instant seed fallback
-      }
-    }
-    void loadFeed();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const handleForceSyncFeed = async () => {
-    setFeedSyncing(true);
-    setFeedNotice(null);
-    try {
-      const res = await fetch('/api/youtube/sync-channel?force=1&limit=12', {
-        method: 'POST',
-      });
-      if (!res.ok) throw new Error('HTTP error');
-      const data = await res.json();
-      if (Array.isArray(data.latestVideos) && data.latestVideos.length > 0) {
-        setFeedVideos(data.latestVideos);
-      }
-      if (data.lastSyncAt) setFeedLastSync(data.lastSyncAt);
-      setFeedNotice(
-        data.syncedCount > 0
-          ? `Dodano ${data.syncedCount} nowych filmów z YouTube.`
-          : 'Kanał jest aktualny — brak nowszych odcinków.'
-      );
-    } catch {
-      setFeedNotice('Nie udało się odświeżyć kanału — wyświetlono zapisane odcinki Knotki.');
-    } finally {
-      setFeedSyncing(false);
-    }
-  };
 
   // Inline note editing on track cards
   const [editingNoteKey, setEditingNoteKey] = useState<string | null>(null);
@@ -296,9 +238,9 @@ export function TodayView({
 
             <p className="text-[15px] text-[var(--ink-secondary)] leading-relaxed max-w-xl">
               {planMeta.description} Każdy rozdział ma podpięte nagranie z kanału Langusta na
-              Palmie, powiązane serie (w tym codzienne <strong>Knotki</strong>), tekst Biblii z
-              podświetlaniem, pływający przycisk pauzy przy przewijaniu oraz trwały zapis w
-              Cloudflare D1.
+              Palmie, powiązane materiały uzupełniające wewnątrz rozdziału, transkrypcję z podziałem
+              na czytany tekst Biblii i komentarz, pływający przycisk pauzy przy przewijaniu oraz
+              trwały zapis w Cloudflare D1.
             </p>
           </div>
 
@@ -626,108 +568,6 @@ export function TodayView({
               </div>
             );
           })}
-        </div>
-      </section>
-
-      {/* New YouTube Channel Videos (Knotki & latest commentaries mapped to chapters) */}
-      <section className="space-y-5 border-t border-[var(--line)] pt-10">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] mb-1">
-              <Youtube className="w-4 h-4" />
-              <span>Automatyczna synchronizacja · @Langustanapalmie</span>
-            </div>
-            <h2 className="font-display text-2xl font-semibold text-[var(--ink)]">
-              Nowe filmy z kanału Langusta na YouTube (m.in. Knotki)
-            </h2>
-            <p className="text-xs text-[var(--ink-muted)] mt-1">
-              Najnowsze odcinki automatycznie przypięte do konkretnych rozdziałów Biblii obok
-              nagrań głównych. Kliknij rozdział, aby otworzyć go od razu z tym odcinkiem.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {feedLastSync && (
-              <span className="text-[11px] text-[var(--ink-muted)]">
-                Ostatnia sync: {new Date(feedLastSync).toLocaleString('pl-PL')}
-              </span>
-            )}
-            <button
-              type="button"
-              disabled={feedSyncing}
-              onClick={() => void handleForceSyncFeed()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)] hover:opacity-90 rounded-md cursor-pointer disabled:opacity-50"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 text-[var(--accent)] ${feedSyncing ? 'animate-spin' : ''}`} />
-              <span>{feedSyncing ? 'Szukam nowych…' : 'Odśwież z YouTube'}</span>
-            </button>
-          </div>
-        </div>
-
-        {feedNotice && (
-          <div className="text-xs px-3 py-2 border border-[var(--line)] bg-[var(--surface-muted)] text-[var(--ink-secondary)] rounded-md">
-            {feedNotice}
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {feedVideos.slice(0, 9).map((vid) => (
-            <div
-              key={vid.videoId}
-              className="border border-[var(--line)] bg-[var(--surface)] flex flex-col overflow-hidden hover:border-[var(--accent)]/60 transition-colors"
-            >
-              <div className="relative aspect-video bg-[var(--surface-muted)] overflow-hidden">
-                <img
-                  src={vid.thumbnail || `https://i.ytimg.com/vi/${vid.videoId}/hqdefault.jpg`}
-                  alt={vid.title}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
-                />
-                <span className="absolute top-2 left-2 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-black/80 text-amber-300 rounded">
-                  {vid.series}
-                </span>
-                {vid.liturgicalDate && (
-                  <span className="absolute bottom-2 right-2 px-1.5 py-0.5 text-[10px] font-mono bg-black/80 text-white rounded">
-                    {vid.liturgicalDate.split('-').reverse().join('.')}
-                  </span>
-                )}
-              </div>
-              <div className="p-4 flex-1 flex flex-col gap-2.5">
-                <h3 className="text-sm font-semibold text-[var(--ink)] leading-snug line-clamp-2">
-                  {vid.title}
-                </h3>
-                <p className="text-[11px] text-[var(--ink-muted)] line-clamp-2 flex-1">
-                  {vid.description}
-                </p>
-                {Array.isArray(vid.chapters) && vid.chapters.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 pt-2 border-t border-[var(--line)]">
-                    {vid.chapters.map((ch) => {
-                      const abbr = BOOKS_BY_ID[ch.bookId]?.abbr || ch.bookId.toUpperCase();
-                      return (
-                        <button
-                          key={`${vid.videoId}-${ch.bookId}-${ch.chapter}`}
-                          type="button"
-                          onClick={() =>
-                            onOpenChapter(ch.bookId, ch.chapter, {
-                              videoId: vid.videoId,
-                              title: vid.title,
-                              series: vid.series,
-                              kind: vid.kind,
-                              subtitle: `${vid.series} · Langusta na palmie`,
-                            })
-                          }
-                          title={`Otwórz ${ch.referenceLabel} z odcinkiem ${vid.title}`}
-                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium border border-[var(--accent)]/50 bg-[var(--accent-soft)] text-[var(--ink)] hover:bg-[var(--accent)] hover:text-white dark:hover:text-[#11100E] rounded transition-colors cursor-pointer"
-                        >
-                          <Play className="w-2.5 h-2.5 fill-current" />
-                          <span>{abbr} {ch.chapter}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
         </div>
       </section>
 
