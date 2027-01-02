@@ -291,6 +291,7 @@ export function ChapterReader({
     | 'youtube_captions'
     | 'youtube_captions_clean'
     | 'youtube_captions_ai'
+    | 'youtube_captions_ai_v2'
     | 'gemini_video'
     | 'gemini_summary'
     | null
@@ -474,29 +475,51 @@ export function ChapterReader({
     setTranscriptLoading(true);
 
     async function loadOrGenerateTranscript() {
+      let staticFallback: {
+        segments: TranscriptSegment[];
+        source:
+          | 'youtube_captions'
+          | 'youtube_captions_clean'
+          | 'youtube_captions_ai'
+          | 'youtube_captions_ai_v2'
+          | 'gemini_video'
+          | 'gemini_summary';
+      } | null = null;
+
       try {
-        // 1. Instant static pre-bundled transcript from /transcripts/<videoId>.json
-        const staticResp = await fetch(`/transcripts/${vid}.json`);
-        if (staticResp.ok) {
-          const ct = staticResp.headers.get('content-type') || '';
-          if (ct.includes('application/json')) {
-            const staticData = await staticResp.json();
-            if (cancelled) return;
-            if (
-              staticData.available &&
-              Array.isArray(staticData.segments) &&
-              staticData.segments.length > 0
-            ) {
-              setTranscriptAvailable(true);
-              setTranscriptSegments(staticData.segments);
-              setTranscriptSource(staticData.source || 'youtube_captions');
-              setTranscriptLoading(false);
-              return;
+        // 1. Check static pre-bundled transcript; short-circuit ONLY for full Gemini transcripts
+        try {
+          const staticResp = await fetch(`/transcripts/${vid}.json`);
+          if (staticResp.ok) {
+            const ct = staticResp.headers.get('content-type') || '';
+            if (ct.includes('application/json')) {
+              const staticData = await staticResp.json();
+              if (cancelled) return;
+              if (
+                staticData.available &&
+                Array.isArray(staticData.segments) &&
+                staticData.segments.length > 0
+              ) {
+                const src = staticData.source || 'youtube_captions';
+                if (src === 'gemini_video') {
+                  setTranscriptAvailable(true);
+                  setTranscriptSegments(staticData.segments);
+                  setTranscriptSource(src);
+                  setTranscriptLoading(false);
+                  return;
+                }
+                staticFallback = {
+                  segments: staticData.segments,
+                  source: src,
+                };
+              }
             }
           }
+        } catch {
+          // continue to API
         }
 
-        // 2. Cloudflare D1 cache + automatic Polish YouTube captions + AI proofreading
+        // 2. Cloudflare D1 cache + automatic Polish YouTube captions + AI v2 proofreading + section tagging
         const contextName =
           activeMedia?.kind === 'Lektura rozdziału'
             ? book.name
@@ -505,21 +528,38 @@ export function ChapterReader({
           bookName: contextName,
           chapter: String(chapter),
         });
-        const checkResp = await fetch(`/api/youtube/transcript/${vid}?${trQs.toString()}`);
-        if (checkResp.ok) {
-          const checkData = await checkResp.json();
-          if (cancelled) return;
-          if (
-            checkData.available &&
-            Array.isArray(checkData.segments) &&
-            checkData.segments.length > 0
-          ) {
-            setTranscriptAvailable(true);
-            setTranscriptSegments(checkData.segments);
-            setTranscriptSource(checkData.source || 'youtube_captions');
-            setTranscriptLoading(false);
-            return;
+        if (activeMedia?.kind === 'Lektura rozdziału' && book.bollsBookNr) {
+          trQs.set('bookNr', String(book.bollsBookNr));
+        }
+
+        try {
+          const checkResp = await fetch(`/api/youtube/transcript/${vid}?${trQs.toString()}`);
+          if (checkResp.ok) {
+            const checkData = await checkResp.json();
+            if (cancelled) return;
+            if (
+              checkData.available &&
+              Array.isArray(checkData.segments) &&
+              checkData.segments.length > 0
+            ) {
+              setTranscriptAvailable(true);
+              setTranscriptSegments(checkData.segments);
+              setTranscriptSource(checkData.source || 'youtube_captions');
+              setTranscriptLoading(false);
+              return;
+            }
           }
+        } catch {
+          // fall back to static file if available
+        }
+
+        // 3. Offline / rate-limit fallback to static JSON (still cleaned & divided on frontend)
+        if (staticFallback && !cancelled) {
+          setTranscriptAvailable(true);
+          setTranscriptSegments(staticFallback.segments);
+          setTranscriptSource(staticFallback.source);
+          setTranscriptLoading(false);
+          return;
         }
 
         if (!cancelled) {
@@ -542,7 +582,7 @@ export function ChapterReader({
     return () => {
       cancelled = true;
     };
-  }, [activeMedia?.videoId, activeMedia?.title, activeMedia?.kind, book.name, chapter]);
+  }, [activeMedia?.videoId, activeMedia?.title, activeMedia?.kind, book.name, book.bollsBookNr, chapter]);
 
   const handleGenerateTranscript = useCallback(async () => {
     const vid = activeMedia?.videoId;

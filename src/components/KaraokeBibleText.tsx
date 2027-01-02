@@ -13,6 +13,7 @@ import {
 import type { PlayerTimeSnapshot } from './SyncedYouTubePlayer';
 import { TRANSLATION_OPTIONS } from '../data/bibleBooks';
 import type { TranslationCode } from '../hooks/useReadingStore';
+import { classifyTranscriptSegments } from '../utils/transcriptClassifier';
 
 export interface BibleVerse {
   verse: number;
@@ -54,6 +55,7 @@ interface KaraokeBibleTextProps {
     | 'youtube_captions'
     | 'youtube_captions_clean'
     | 'youtube_captions_ai'
+    | 'youtube_captions_ai_v2'
     | 'gemini_video'
     | 'gemini_summary'
     | null;
@@ -76,12 +78,6 @@ interface FlattenedTranscriptWord {
   start: number;
   end: number;
 }
-
-const SECTION_LABELS: Record<TranscriptSectionKind, string> = {
-  wstep: 'Wstęp',
-  czytanie: 'Czytanie',
-  komentarz: 'Komentarz',
-};
 
 function normalizeForMatch(value: string): string {
   return value
@@ -230,14 +226,24 @@ export function KaraokeBibleText({
     return { wordsByVerse: byVerse, allWords: list, totalChars: Math.max(1, cursor) };
   }, [verses]);
 
+  // Split mid-segment transitions & strictly partition transcript into disjoint sections
+  const classifiedTranscript = useMemo(
+    () =>
+      transcriptAvailable && transcriptSegments.length > 0
+        ? classifyTranscriptSegments(transcriptSegments, verses)
+        : { segments: [], wstepIndices: [], chapterIndices: [], commentaryIndices: [] },
+    [transcriptAvailable, transcriptSegments, verses]
+  );
+  const processedSegments = classifiedTranscript.segments;
+
   // Flatten transcript words with stable global indices (O(N) lookup instead of indexOf!)
   const { flatTranscriptWords, transcriptWordsBySeg } = useMemo(() => {
     const flat: FlattenedTranscriptWord[] = [];
     const bySeg: FlattenedTranscriptWord[][] = [];
-    if (!transcriptAvailable || transcriptSegments.length === 0) {
+    if (!transcriptAvailable || processedSegments.length === 0) {
       return { flatTranscriptWords: flat, transcriptWordsBySeg: bySeg };
     }
-    transcriptSegments.forEach((seg, sIdx) => {
+    processedSegments.forEach((seg, sIdx) => {
       const list: FlattenedTranscriptWord[] = [];
       seg.words.forEach((w) => {
         const item: FlattenedTranscriptWord = {
@@ -253,7 +259,7 @@ export function KaraokeBibleText({
       bySeg.push(list);
     });
     return { flatTranscriptWords: flat, transcriptWordsBySeg: bySeg };
-  }, [transcriptAvailable, transcriptSegments]);
+  }, [transcriptAvailable, processedSegments]);
 
   // Active transcript word index & per-letter progress
   const activeTranscriptState = useMemo(() => {
@@ -277,12 +283,19 @@ export function KaraokeBibleText({
     return { wordIndex: idx, letterProgress: prog };
   }, [flatTranscriptWords, playerState.currentTime, playerState.isPlaying]);
 
-  // Map transcript word timings onto Bible chapter words when possible
+  // Map transcript word timings onto Bible chapter words ONLY from the reading section (never commentary)
   const alignedBibleWordTimings = useMemo(() => {
     if (flatTranscriptWords.length === 0 || allWords.length === 0) return null;
 
+    const readingWords =
+      classifiedTranscript.chapterIndices.length > 0
+        ? classifiedTranscript.chapterIndices.flatMap((idx) => transcriptWordsBySeg[idx] || [])
+        : flatTranscriptWords;
+
+    if (readingWords.length === 0) return null;
+
     const normBible = allWords.map((w) => normalizeForMatch(w.text));
-    const normTrans = flatTranscriptWords.map((w) => normalizeForMatch(w.text));
+    const normTrans = readingWords.map((w) => normalizeForMatch(w.text));
 
     const firstValid = normBible.find((w) => w.length >= 4);
     let transStartIdx = 0;
@@ -308,7 +321,7 @@ export function KaraokeBibleText({
           tw === bw ||
           (bw.length >= 5 && tw.length >= 5 && bw.slice(0, 5) === tw.slice(0, 5))
         ) {
-          mappedTimes[b] = flatTranscriptWords[t].start;
+          mappedTimes[b] = readingWords[t].start;
           tCursor = t + 1;
           matchedCount++;
           break;
@@ -359,78 +372,14 @@ export function KaraokeBibleText({
     }
 
     return filled;
-  }, [allWords, flatTranscriptWords, introOffsetSec, playerState.duration]);
-
-  // Rozdzielenie transkrypcji na DWA OSOBNE BLOKI:
-  // 1) Czytany rozdział Biblii (chapterSegIndices)
-  // 2) Komentarz o. Adama Szustaka OP (commentarySegIndices)
-  const transcriptTwoBlocks = useMemo(() => {
-    const chapterSegIndices: number[] = [];
-    const commentarySegIndices: number[] = [];
-
-    if (transcriptSegments.length === 0) {
-      return { chapterSegIndices, commentarySegIndices };
-    }
-
-    const hasExplicitReading = transcriptSegments.some((s) => s.section === 'czytanie');
-    const hasExplicitCommentary = transcriptSegments.some(
-      (s) => s.section === 'komentarz' || s.section === 'wstep'
-    );
-
-    if (hasExplicitReading) {
-      transcriptSegments.forEach((seg, idx) => {
-        if (seg.section === 'czytanie') {
-          chapterSegIndices.push(idx);
-        } else {
-          commentarySegIndices.push(idx);
-        }
-      });
-      return { chapterSegIndices, commentarySegIndices };
-    }
-
-    // Jeśli napisy nie mają jawnych etykiet sekcji — dopasuj granice czytania na podstawie tekstu Biblii
-    if (alignedBibleWordTimings && alignedBibleWordTimings.length > 0) {
-      const readStart = alignedBibleWordTimings[0];
-      const readEnd = alignedBibleWordTimings[alignedBibleWordTimings.length - 1];
-      transcriptSegments.forEach((seg, idx) => {
-        const segMid = (seg.start + Math.max(seg.start, seg.end)) / 2;
-        if (segMid >= readStart - 1.5 && segMid <= readEnd + 2.5) {
-          chapterSegIndices.push(idx);
-        } else {
-          commentarySegIndices.push(idx);
-        }
-      });
-      if (chapterSegIndices.length > 0) {
-        return { chapterSegIndices, commentarySegIndices };
-      }
-    }
-
-    // Heurystyka dla nagrań bez tekstu biblijnego (np. księgi deuterokanoniczne lub czyste napisy YT)
-    if (!hasExplicitCommentary && transcriptSegments.length > 2) {
-      const endCueRe =
-        /\b(oto\s+słowo|słowo\s+pańskie|koniec\s+rozdziału|przejdźmy\s+do\s+komentarza|no\s+to\s+teraz|no\s+dobrze|słuchajcie|moi\s+kochani\s+co\s+tu)\b/i;
-      let splitIdx = -1;
-      for (let i = 1; i < transcriptSegments.length - 1; i++) {
-        if (endCueRe.test(transcriptSegments[i].text)) {
-          splitIdx = i;
-          break;
-        }
-      }
-      if (splitIdx > 0) {
-        for (let i = 0; i < transcriptSegments.length; i++) {
-          if (i < splitIdx) chapterSegIndices.push(i);
-          else commentarySegIndices.push(i);
-        }
-        return { chapterSegIndices, commentarySegIndices };
-      }
-    }
-
-    // Gdy nagranie to sam komentarz (np. odcinek Knotki / rekolekcje)
-    transcriptSegments.forEach((_seg, idx) => {
-      commentarySegIndices.push(idx);
-    });
-    return { chapterSegIndices, commentarySegIndices };
-  }, [alignedBibleWordTimings, transcriptSegments]);
+  }, [
+    allWords,
+    classifiedTranscript.chapterIndices,
+    flatTranscriptWords,
+    introOffsetSec,
+    playerState.duration,
+    transcriptWordsBySeg,
+  ]);
 
   // Compute exact current character position in Bible text
   const currentReadingState = useMemo(() => {
@@ -551,19 +500,25 @@ export function KaraokeBibleText({
   };
 
   const handleCopyFullTranscript = async () => {
-    if (!transcriptAvailable || transcriptSegments.length === 0) return;
+    if (!transcriptAvailable || processedSegments.length === 0) return;
     const parts: string[] = [];
-    if (transcriptTwoBlocks.chapterSegIndices.length > 0) {
-      const body = transcriptTwoBlocks.chapterSegIndices
-        .map((i) => `${formatTimestamp(transcriptSegments[i].start)} ${transcriptSegments[i].text}`)
+    if (classifiedTranscript.wstepIndices.length > 0) {
+      const body = classifiedTranscript.wstepIndices
+        .map((i) => `${formatTimestamp(processedSegments[i].start)} ${processedSegments[i].text}`)
         .join('\n');
-      parts.push(`[BLOK 1: CZYTANY ROZDZIAŁ BIBLII — ${bookName} ${chapter}]\n${body}`);
+      parts.push(`[WSTĘP]\n${body}`);
     }
-    if (transcriptTwoBlocks.commentarySegIndices.length > 0) {
-      const body = transcriptTwoBlocks.commentarySegIndices
-        .map((i) => `${formatTimestamp(transcriptSegments[i].start)} ${transcriptSegments[i].text}`)
+    if (classifiedTranscript.chapterIndices.length > 0) {
+      const body = classifiedTranscript.chapterIndices
+        .map((i) => `${formatTimestamp(processedSegments[i].start)} ${processedSegments[i].text}`)
         .join('\n');
-      parts.push(`[BLOK 2: KOMENTARZ]\n${body}`);
+      parts.push(`[TEKST ROZDZIAŁU BIBLII — ${bookName} ${chapter}]\n${body}`);
+    }
+    if (classifiedTranscript.commentaryIndices.length > 0) {
+      const body = classifiedTranscript.commentaryIndices
+        .map((i) => `${formatTimestamp(processedSegments[i].start)} ${processedSegments[i].text}`)
+        .join('\n');
+      parts.push(`[KOMENTARZ]\n${body}`);
     }
     const text = parts.join('\n\n');
 
@@ -624,8 +579,8 @@ export function KaraokeBibleText({
               {contentTab === 'transcript'
                 ? transcriptAvailable
                   ? transcriptSource === 'gemini_summary'
-                    ? `Chronologiczny zapis odcinka ze znacznikami czasu (${transcriptSegments.length} fragmentów) — omówienie wstępu, czytania i całego komentarza. Dokładny tekst rozdziału znajduje się w zakładce „Tekst Biblii”.`
-                    : `Dosłowny tekst z nagrania (${transcriptSegments.length} fragmentów · ${totalTranscriptWordsCount} słów) — wstęp, czytanie i cały komentarz. Kliknij dowolny wyraz, aby przewinąć film.`
+                    ? `Chronologiczny zapis odcinka ze znacznikami czasu (${processedSegments.length} fragmentów) — omówienie wstępu, czytania i całego komentarza. Dokładny tekst rozdziału znajduje się w zakładce „Tekst Biblii”.`
+                    : `Dosłowny tekst z nagrania (${processedSegments.length} fragmentów · ${totalTranscriptWordsCount} słów) — w jednym bloku podzielony na tekst rozdziału Biblii i komentarz. Kliknij dowolny wyraz, aby przewinąć film.`
                   : transcriptLoading
                     ? 'Transkrypcja słowo w słowo tworzy się automatycznie dla wybranego nagrania YouTube (wstęp, czytanie i komentarz).'
                     : 'Pełna transkrypcja słowo w słowo (wstęp, czytanie i komentarz) ładowana automatycznie dla każdego nagrania YouTube.'
@@ -772,21 +727,61 @@ export function KaraokeBibleText({
               </button>
             </div>
           ) : (
-            <div className="space-y-8">
-              <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--ink-muted)] pb-4 border-b border-[var(--line)]">
-                <span>
-                  Źródło:{' '}
-                  {transcriptSource === 'youtube_captions_ai'
-                    ? 'napisy YouTube (korekta AI)'
-                    : transcriptSource === 'youtube_captions_clean'
-                      ? 'napisy YouTube (oczyszczone)'
-                      : transcriptSource === 'youtube_captions'
-                        ? 'napisy YouTube'
-                        : transcriptSource === 'gemini_summary'
-                          ? 'szczegółowy zapis chronologiczny nagrania (bez dosłownego cytowania chronionego przekładu Biblii)'
-                          : 'pełna transkrypcja audio nagrania YouTube'}
-                </span>
-                <div className="flex items-center gap-4 shrink-0">
+            <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] overflow-hidden shadow-xs">
+              {/* Jednolity nagłówek bloku transkrypcji z szybką nawigacją */}
+              <div className="px-5 py-3.5 bg-[var(--surface-muted)]/60 border-b border-[var(--line)] flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5 text-xs text-[var(--ink-muted)]">
+                  <span>
+                    Źródło:{' '}
+                    {transcriptSource === 'youtube_captions_ai_v2'
+                      ? 'napisy YouTube (korekta AI v2)'
+                      : transcriptSource === 'youtube_captions_ai'
+                        ? 'napisy YouTube (korekta AI)'
+                        : transcriptSource === 'youtube_captions_clean'
+                          ? 'napisy YouTube (oczyszczone)'
+                          : transcriptSource === 'youtube_captions'
+                            ? 'napisy YouTube'
+                            : transcriptSource === 'gemini_summary'
+                              ? 'szczegółowy zapis chronologiczny nagrania'
+                              : 'pełna transkrypcja audio nagrania YouTube'}
+                  </span>
+                  {classifiedTranscript.chapterIndices.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        document
+                          .getElementById('transcript-section-chapter')
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--accent)]/40 bg-[var(--accent-soft)]/50 text-[11px] font-semibold text-[var(--ink)] hover:opacity-90 cursor-pointer"
+                    >
+                      <BookOpen className="w-3 h-3 text-[var(--accent)]" />
+                      <span>Tekst rozdziału</span>
+                      <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+                        {formatTimestamp(processedSegments[classifiedTranscript.chapterIndices[0]].start)}
+                      </span>
+                    </button>
+                  )}
+                  {classifiedTranscript.commentaryIndices.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        document
+                          .getElementById('transcript-section-commentary')
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-emerald-600/35 dark:border-emerald-400/35 bg-[var(--surface)] text-[11px] font-semibold text-[var(--ink)] hover:opacity-90 cursor-pointer"
+                    >
+                      <MessageSquareText className="w-3 h-3 text-emerald-700 dark:text-emerald-400" />
+                      <span>Komentarz</span>
+                      <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+                        {formatTimestamp(processedSegments[classifiedTranscript.commentaryIndices[0]].start)}
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-4 shrink-0 text-xs text-[var(--ink-muted)]">
                   {transcriptSource === 'gemini_summary' && (
                     <button
                       type="button"
@@ -807,73 +802,111 @@ export function KaraokeBibleText({
                 </div>
               </div>
 
-              {/* Szybkie przejście między dwoma blokami transkrypcji */}
-              <div className="flex flex-wrap items-center gap-2">
-                {transcriptTwoBlocks.chapterSegIndices.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      document
-                        .getElementById('transcript-block-chapter')
-                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--accent)]/50 bg-[var(--accent-soft)]/50 text-xs font-semibold text-[var(--ink)] hover:opacity-90 cursor-pointer"
-                  >
-                    <BookOpen className="w-3.5 h-3.5 text-[var(--accent)]" />
-                    <span>Blok 1: Czytany rozdział</span>
-                    <span className="font-mono text-[11px] text-[var(--ink-muted)]">
-                      {formatTimestamp(transcriptSegments[transcriptTwoBlocks.chapterSegIndices[0]].start)}
+              {/* Opcjonalny kompaktowy pasek WSTĘPU */}
+              {classifiedTranscript.wstepIndices.length > 0 && (
+                <div className="px-5 sm:px-6 py-4 border-b border-[var(--line)] bg-[var(--surface-muted)]/25 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[var(--surface-muted)] border border-[var(--line)] text-[var(--ink-muted)]">
+                      Wstęp
                     </span>
-                  </button>
-                )}
-                {transcriptTwoBlocks.commentarySegIndices.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      document
-                        .getElementById('transcript-block-commentary')
-                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] text-xs font-semibold text-[var(--ink)] hover:border-[var(--accent)] cursor-pointer"
-                  >
-                    <MessageSquareText className="w-3.5 h-3.5 text-[var(--accent)]" />
-                    <span>Blok 2: Komentarz</span>
-                    <span className="font-mono text-[11px] text-[var(--ink-muted)]">
-                      {formatTimestamp(transcriptSegments[transcriptTwoBlocks.commentarySegIndices[0]].start)}
+                    <span className="text-[11px] font-mono tabular-nums text-[var(--ink-muted)]">
+                      {formatTimestamp(processedSegments[classifiedTranscript.wstepIndices[0]].start)}
+                      {' – '}
+                      {formatTimestamp(
+                        processedSegments[
+                          classifiedTranscript.wstepIndices[
+                            classifiedTranscript.wstepIndices.length - 1
+                          ]
+                        ].end
+                      )}
                     </span>
-                  </button>
-                )}
-              </div>
+                  </div>
+                  <div
+                    className="font-reading leading-[1.75] space-y-2 text-[var(--ink-secondary)]"
+                    style={{ fontSize: `${fontScale * 0.96}rem` }}
+                  >
+                    {classifiedTranscript.wstepIndices.map((sIdx) => {
+                      const seg = processedSegments[sIdx];
+                      const words = transcriptWordsBySeg[sIdx] || [];
+                      const isCurrentSeg = sIdx === activeTranscriptSegIdx;
+                      return (
+                        <p
+                          key={`wstep-${seg.start}-${sIdx}`}
+                          className={`rounded-lg px-2 py-1 -mx-2 transition-colors duration-150 ${
+                            isCurrentSeg ? 'bg-[var(--accent-soft)]/50 text-[var(--ink)]' : ''
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => onSeekToSeconds(seg.start)}
+                            title="Przejdź do tego momentu w filmie"
+                            className="font-sans text-[11px] font-medium tabular-nums text-[var(--accent)] hover:underline mr-2 select-none cursor-pointer"
+                          >
+                            {formatTimestamp(seg.start)}
+                          </button>
+                          {words.map((w) => {
+                            let status: 'unread' | 'current' | 'read' = 'unread';
+                            if (activeTranscriptState.wordIndex >= 0) {
+                              if (w.globalIndex < activeTranscriptState.wordIndex) {
+                                status = 'read';
+                              } else if (w.globalIndex === activeTranscriptState.wordIndex) {
+                                status = 'current';
+                              }
+                            }
+                            const isCurrent = status === 'current';
+                            return (
+                              <span
+                                key={w.globalIndex}
+                                ref={isCurrent ? activeTranscriptRef : undefined}
+                              >
+                                <HighlightedWord
+                                  text={w.text}
+                                  status={status}
+                                  letterProgress={
+                                    isCurrent ? activeTranscriptState.letterProgress : 0
+                                  }
+                                  mode={highlightMode}
+                                  onClick={() => onSeekToSeconds(w.start)}
+                                />{' '}
+                              </span>
+                            );
+                          })}
+                        </p>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
-              {/* BLOK 1: CZYTANY ROZDZIAŁ BIBLII */}
+              {/* CZĘŚĆ 1 (wewnątrz jednego bloku): TEKST ROZDZIAŁU BIBLII */}
               <div
-                id="transcript-block-chapter"
-                className="rounded-2xl border-2 border-[var(--accent)]/45 bg-[var(--accent-soft)]/25 p-5 sm:p-6 space-y-4 scroll-mt-24 shadow-xs"
+                id="transcript-section-chapter"
+                className="border-l-4 border-[var(--accent)] bg-[var(--accent-soft)]/18 px-5 sm:px-6 py-5 space-y-4 scroll-mt-24"
               >
-                <div className="pb-3 border-b border-[var(--accent)]/25 flex flex-wrap items-center justify-between gap-2">
+                <div className="pb-3 border-b border-[var(--accent)]/20 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
                     <span className="w-8 h-8 rounded-xl bg-[var(--accent)] text-white dark:text-[#11100E] flex items-center justify-center shrink-0">
                       <BookOpen className="w-4 h-4" />
                     </span>
                     <div>
                       <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--accent)]">
-                        Blok 1 · Czytany rozdział Biblii
+                        Tekst rozdziału Biblii
                       </div>
                       <h3 className="font-display text-lg font-semibold text-[var(--ink)] leading-snug">
                         {bookName} · Rozdział {chapter}
                       </h3>
                     </div>
                   </div>
-                  {transcriptTwoBlocks.chapterSegIndices.length > 0 && (
+                  {classifiedTranscript.chapterIndices.length > 0 && (
                     <span className="text-xs font-mono tabular-nums px-2.5 py-1 rounded-lg bg-[var(--surface)] border border-[var(--line)] text-[var(--ink-muted)]">
                       {formatTimestamp(
-                        transcriptSegments[transcriptTwoBlocks.chapterSegIndices[0]].start
+                        processedSegments[classifiedTranscript.chapterIndices[0]].start
                       )}{' '}
                       –{' '}
                       {formatTimestamp(
-                        transcriptSegments[
-                          transcriptTwoBlocks.chapterSegIndices[
-                            transcriptTwoBlocks.chapterSegIndices.length - 1
+                        processedSegments[
+                          classifiedTranscript.chapterIndices[
+                            classifiedTranscript.chapterIndices.length - 1
                           ]
                         ].end
                       )}
@@ -881,13 +914,13 @@ export function KaraokeBibleText({
                   )}
                 </div>
 
-                {transcriptTwoBlocks.chapterSegIndices.length > 0 ? (
+                {classifiedTranscript.chapterIndices.length > 0 ? (
                   <div
                     className="font-reading leading-[1.85] space-y-3 text-[var(--ink)]"
                     style={{ fontSize: `${fontScale * 1.08}rem` }}
                   >
-                    {transcriptTwoBlocks.chapterSegIndices.map((sIdx) => {
-                      const seg = transcriptSegments[sIdx];
+                    {classifiedTranscript.chapterIndices.map((sIdx) => {
+                      const seg = processedSegments[sIdx];
                       const words = transcriptWordsBySeg[sIdx] || [];
                       const isCurrentSeg = sIdx === activeTranscriptSegIdx;
                       return (
@@ -952,35 +985,38 @@ export function KaraokeBibleText({
                 )}
               </div>
 
-              {/* BLOK 2: KOMENTARZ */}
+              {/* Wewnętrzny separator w jednym bloku */}
+              <div className="border-t-2 border-dashed border-[var(--line)]" />
+
+              {/* CZĘŚĆ 2 (wewnątrz tego samego bloku): KOMENTARZ */}
               <div
-                id="transcript-block-commentary"
-                className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6 space-y-4 scroll-mt-24 shadow-xs"
+                id="transcript-section-commentary"
+                className="border-l-4 border-emerald-600/60 dark:border-emerald-400/50 bg-[var(--surface)] px-5 sm:px-6 py-5 space-y-4 scroll-mt-24"
               >
                 <div className="pb-3 border-b border-[var(--line)] flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <span className="w-8 h-8 rounded-xl bg-[var(--surface-muted)] border border-[var(--line)] text-[var(--accent)] flex items-center justify-center shrink-0">
+                    <span className="w-8 h-8 rounded-xl bg-emerald-600/12 dark:bg-emerald-400/15 border border-emerald-600/25 dark:border-emerald-400/25 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
                       <MessageSquareText className="w-4 h-4" />
                     </span>
                     <div>
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
-                        Blok 2 · Komentarz
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                        Komentarz
                       </div>
                       <h3 className="font-display text-lg font-semibold text-[var(--ink)] leading-snug">
                         Komentarz o. Adama Szustaka OP
                       </h3>
                     </div>
                   </div>
-                  {transcriptTwoBlocks.commentarySegIndices.length > 0 && (
+                  {classifiedTranscript.commentaryIndices.length > 0 && (
                     <span className="text-xs font-mono tabular-nums px-2.5 py-1 rounded-lg bg-[var(--surface-muted)] border border-[var(--line)] text-[var(--ink-muted)]">
                       {formatTimestamp(
-                        transcriptSegments[transcriptTwoBlocks.commentarySegIndices[0]].start
+                        processedSegments[classifiedTranscript.commentaryIndices[0]].start
                       )}{' '}
                       –{' '}
                       {formatTimestamp(
-                        transcriptSegments[
-                          transcriptTwoBlocks.commentarySegIndices[
-                            transcriptTwoBlocks.commentarySegIndices.length - 1
+                        processedSegments[
+                          classifiedTranscript.commentaryIndices[
+                            classifiedTranscript.commentaryIndices.length - 1
                           ]
                         ].end
                       )}
@@ -988,13 +1024,13 @@ export function KaraokeBibleText({
                   )}
                 </div>
 
-                {transcriptTwoBlocks.commentarySegIndices.length > 0 ? (
+                {classifiedTranscript.commentaryIndices.length > 0 ? (
                   <div
                     className="font-reading leading-[1.85] space-y-3 text-[var(--ink)]"
                     style={{ fontSize: `${fontScale * 1.06}rem` }}
                   >
-                    {transcriptTwoBlocks.commentarySegIndices.map((sIdx) => {
-                      const seg = transcriptSegments[sIdx];
+                    {classifiedTranscript.commentaryIndices.map((sIdx) => {
+                      const seg = processedSegments[sIdx];
                       const words = transcriptWordsBySeg[sIdx] || [];
                       const isCurrentSeg = sIdx === activeTranscriptSegIdx;
                       return (
@@ -1012,11 +1048,6 @@ export function KaraokeBibleText({
                           >
                             {formatTimestamp(seg.start)}
                           </button>
-                          {seg.section === 'wstep' && (
-                            <span className="font-sans text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[var(--surface-muted)] text-[var(--ink-muted)] mr-2 select-none">
-                              {SECTION_LABELS.wstep}
-                            </span>
-                          )}
                           {words.map((w) => {
                             let status: 'unread' | 'current' | 'read' = 'unread';
                             if (activeTranscriptState.wordIndex >= 0) {

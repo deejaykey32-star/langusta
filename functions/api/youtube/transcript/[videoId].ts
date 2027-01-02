@@ -1,6 +1,7 @@
 import { Env, jsonResponse } from '../../_types';
 import { VIDEO_ID_REGEX } from '../_shared';
 import {
+  annotateCompactSections,
   cleanCompactSegments,
   proofreadWithWorkersAI,
   type CompactSegment,
@@ -18,6 +19,11 @@ interface TranscriptSegment {
   section?: 'wstep' | 'czytanie' | 'komentarz';
   text: string;
   words: TranscriptWord[];
+}
+
+interface BibleVerseRef {
+  verse: number;
+  text: string;
 }
 
 function buildWords(text: string, start: number, end: number): TranscriptWord[] {
@@ -52,6 +58,7 @@ function expandCompact(
     segments: compactSegments.map((c) => ({
       start: c.s,
       end: c.e,
+      ...(c.sec ? { section: c.sec } : {}),
       text: c.t,
       words: buildWords(c.t, c.s, c.e),
     })),
@@ -69,6 +76,54 @@ function decodeXmlEntities(str: string): string {
     .replace(/<[^>]+>/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function stripBibleMarkup(raw: string): string {
+  return raw
+    .replace(/<S>[\s\S]*?<\/S>/gi, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+async function fetchReferenceBibleVerses(
+  bookNr?: number,
+  chapter?: number
+): Promise<BibleVerseRef[]> {
+  if (
+    !bookNr ||
+    !chapter ||
+    !Number.isInteger(bookNr) ||
+    !Number.isInteger(chapter) ||
+    bookNr < 1 ||
+    bookNr > 66 ||
+    chapter < 1 ||
+    chapter > 150
+  ) {
+    return [];
+  }
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    const res = await fetch(`https://bolls.life/get-chapter/UBG18/${bookNr}/${chapter}/`, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+    clearTimeout(timer);
+    if (!res.ok) return [];
+    const data = (await res.json()) as Array<{ verse?: number; text?: string }>;
+    if (!Array.isArray(data)) return [];
+    return data
+      .filter((v) => typeof v.verse === 'number' && typeof v.text === 'string')
+      .map((v) => ({
+        verse: v.verse as number,
+        text: stripBibleMarkup(v.text as string),
+      }))
+      .filter((v) => v.text.length > 0);
+  } catch {
+    return [];
+  }
 }
 
 function parseCompactCaptionsXml(xml: string): CompactSegment[] {
@@ -188,10 +243,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, params, env })
   const bookName = url.searchParams.get('bookName')?.trim().slice(0, 80) || undefined;
   const chapterRaw = url.searchParams.get('chapter');
   const chapter = chapterRaw ? Number.parseInt(chapterRaw, 10) : undefined;
-  const context =
-    bookName || (chapter && Number.isInteger(chapter))
-      ? { bookName, chapter: chapter && Number.isInteger(chapter) ? chapter : undefined }
-      : undefined;
+  const bookNrRaw = url.searchParams.get('bookNr');
+  const bookNr = bookNrRaw ? Number.parseInt(bookNrRaw, 10) : undefined;
+  const validChapter = chapter && Number.isInteger(chapter) ? chapter : undefined;
+  const validBookNr =
+    bookNr && Number.isInteger(bookNr) && bookNr >= 1 && bookNr <= 66 ? bookNr : undefined;
 
   // 1. Check Cloudflare D1 cache first
   try {
@@ -212,8 +268,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, params, env })
       const rowSource = cached.source || parsed.source || 'youtube_captions';
       const lang = cached.language || parsed.language || 'pl';
 
-      // Full Gemini transcript or already AI-proofread transcript -> serve immediately
-      if (rowSource === 'gemini_video' || rowSource === 'youtube_captions_ai') {
+      // Full Gemini transcript or already AI-v2-proofread & section-tagged transcript -> serve immediately
+      if (rowSource === 'gemini_video' || rowSource === 'youtube_captions_ai_v2') {
         if (Array.isArray(parsed.compactSegments) && parsed.compactSegments.length > 0) {
           return new Response(JSON.stringify(expandCompact(parsed.compactSegments, rowSource, lang)), {
             status: 200,
@@ -232,7 +288,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, params, env })
         });
       }
 
-      // Extract compact segments from legacy raw or clean row to upgrade it
+      // Extract compact segments from legacy raw, clean, or old v1 AI row to upgrade to v2
       let baseCompact: CompactSegment[] = [];
       if (Array.isArray(parsed.compactSegments) && parsed.compactSegments.length > 0) {
         baseCompact = parsed.compactSegments;
@@ -245,34 +301,38 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, params, env })
       }
 
       if (baseCompact.length > 0) {
-        const cleaned =
-          rowSource === 'youtube_captions_clean' ? baseCompact : cleanCompactSegments(baseCompact);
+        const referenceVerses = await fetchReferenceBibleVerses(validBookNr, validChapter);
+        const bibleReferenceText =
+          referenceVerses.length > 0
+            ? referenceVerses.map((v) => `${v.verse}. ${v.text}`).join(' ')
+            : undefined;
+
+        const cleaned = cleanCompactSegments(baseCompact);
         const { segments: polished, proofread } = await proofreadWithWorkersAI(
           env.AI,
           cleaned,
-          context
+          { bookName, chapter: validChapter, bibleReferenceText }
         );
-        const nextSource = proofread ? 'youtube_captions_ai' : 'youtube_captions_clean';
+        const annotated = annotateCompactSections(polished, referenceVerses);
+        const nextSource = proofread ? 'youtube_captions_ai_v2' : 'youtube_captions_clean';
 
-        if (proofread || rowSource !== nextSource) {
-          const compactPayload = JSON.stringify({
-            available: true,
-            source: nextSource,
-            language: lang,
-            compactSegments: polished,
-          });
-          try {
-            await env.DB.prepare(
-              'INSERT OR REPLACE INTO transcripts (video_id, language, source, payload_json) VALUES (?, ?, ?, ?)'
-            )
-              .bind(videoId, lang, nextSource, compactPayload)
-              .run();
-          } catch {
-            // non-fatal D1 upgrade error
-          }
+        const compactPayload = JSON.stringify({
+          available: true,
+          source: nextSource,
+          language: lang,
+          compactSegments: annotated,
+        });
+        try {
+          await env.DB.prepare(
+            'INSERT OR REPLACE INTO transcripts (video_id, language, source, payload_json) VALUES (?, ?, ?, ?)'
+          )
+            .bind(videoId, lang, nextSource, compactPayload)
+            .run();
+        } catch {
+          // non-fatal D1 upgrade error
         }
 
-        return new Response(JSON.stringify(expandCompact(polished, nextSource, lang)), {
+        return new Response(JSON.stringify(expandCompact(annotated, nextSource, lang)), {
           status: 200,
           headers: {
             'Content-Type': 'application/json; charset=utf-8',
@@ -293,26 +353,40 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, params, env })
     // non-fatal cache miss
   }
 
-  // 2. Fetch Polish YouTube captions, clean (Layer A) + AI proofread (Layer B), and cache permanently in D1
+  // 2. Fetch Polish YouTube captions, clean (Layer A) + AI v2 proofread (Layer B) + classify sections, and cache in D1
   try {
-    const raw = await fetchRawYouTubeCaptions(videoId);
+    const [raw, referenceVerses] = await Promise.all([
+      fetchRawYouTubeCaptions(videoId),
+      fetchReferenceBibleVerses(validBookNr, validChapter),
+    ]);
+
     if (raw) {
+      const bibleReferenceText =
+        referenceVerses.length > 0
+          ? referenceVerses.map((v) => `${v.verse}. ${v.text}`).join(' ')
+          : undefined;
+
       const cleaned = cleanCompactSegments(raw.compactSegments);
       const { segments: finalSegments, proofread } = raw.isManual
         ? { segments: cleaned, proofread: false }
-        : await proofreadWithWorkersAI(env.AI, cleaned, context);
+        : await proofreadWithWorkersAI(env.AI, cleaned, {
+            bookName,
+            chapter: validChapter,
+            bibleReferenceText,
+          });
 
+      const annotated = annotateCompactSections(finalSegments, referenceVerses);
       const finalSource = raw.isManual
         ? 'youtube_captions_clean'
         : proofread
-        ? 'youtube_captions_ai'
-        : 'youtube_captions_clean';
+          ? 'youtube_captions_ai_v2'
+          : 'youtube_captions_clean';
 
       const compactPayload = JSON.stringify({
         available: true,
         source: finalSource,
         language: raw.language,
-        compactSegments: finalSegments,
+        compactSegments: annotated,
       });
 
       try {
@@ -325,7 +399,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, params, env })
         // non-fatal D1 write error
       }
 
-      return new Response(JSON.stringify(expandCompact(finalSegments, finalSource, raw.language)), {
+      return new Response(JSON.stringify(expandCompact(annotated, finalSource, raw.language)), {
         status: 200,
         headers: {
           'Content-Type': 'application/json; charset=utf-8',

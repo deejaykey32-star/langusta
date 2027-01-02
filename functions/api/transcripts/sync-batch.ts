@@ -6,6 +6,7 @@ import {
   VIDEO_ID_REGEX,
 } from '../youtube/_shared';
 import {
+  annotateCompactSections,
   cleanCompactSegments,
   proofreadWithWorkersAI,
   type CompactSegment,
@@ -18,6 +19,7 @@ interface SyncItem {
   searchQuery?: string;
   bookId?: string;
   bookName?: string;
+  bookNr?: number;
   chapter?: number;
 }
 
@@ -32,6 +34,50 @@ function decodeXmlEntities(str: string): string {
     .replace(/<[^>]+>/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function stripBibleMarkup(raw: string): string {
+  return raw
+    .replace(/<S>[\s\S]*?<\/S>/gi, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+async function fetchReferenceBibleVerses(
+  bookNr?: number,
+  chapter?: number
+): Promise<Array<{ verse: number; text: string }>> {
+  if (
+    !bookNr ||
+    !chapter ||
+    !Number.isInteger(bookNr) ||
+    !Number.isInteger(chapter) ||
+    bookNr < 1 ||
+    bookNr > 66 ||
+    chapter < 1 ||
+    chapter > 150
+  ) {
+    return [];
+  }
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    const res = await fetch(`https://bolls.life/get-chapter/UBG18/${bookNr}/${chapter}/`, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+    clearTimeout(timer);
+    if (!res.ok) return [];
+    const data = (await res.json()) as Array<{ verse?: number; text?: string }>;
+    if (!Array.isArray(data)) return [];
+    return data
+      .filter((v) => typeof v.verse === 'number' && typeof v.text === 'string')
+      .map((v) => ({ verse: v.verse as number, text: stripBibleMarkup(v.text as string) }))
+      .filter((v) => v.text.length > 0);
+  } catch {
+    return [];
+  }
 }
 
 function parseCompactCaptionsXml(xml: string): CompactSegment[] {
@@ -161,7 +207,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     const rawItems = Array.isArray(body.items) ? (body.items as SyncItem[]) : [];
     const items = rawItems
       .filter((it) => it && typeof it.key === 'string' && it.key.length > 0)
-      .slice(0, 4); // max 4 items per request -> safe for Workers free tier subrequest limit
+      .slice(0, 4);
 
     if (items.length === 0) {
       return jsonResponse({
@@ -182,7 +228,6 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       let vid = item.videoId && VIDEO_ID_REGEX.test(item.videoId) ? item.videoId : '';
       const isChapterItem = !item.key.startsWith('series:') && Boolean(item.bookId && item.chapter);
 
-      // If no videoId yet, discover on YouTube using strict chapter matching when applicable
       if (!vid && item.searchQuery) {
         const candidates = await searchYouTubeRaw(item.searchQuery);
         let bestId = '';
@@ -225,7 +270,6 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
         continue;
       }
 
-      // Check existing D1 row; upgrade legacy uncleaned 'youtube_captions' rows
       const existing = await env.DB.prepare(
         'SELECT source, language, payload_json FROM transcripts WHERE video_id = ?'
       )
@@ -233,24 +277,35 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
         .first<{ source: string; language: string; payload_json: string }>();
 
       if (existing) {
-        if (existing.source === 'youtube_captions') {
+        const isLegacy =
+          existing.source === 'youtube_captions' ||
+          existing.source === 'youtube_captions_clean' ||
+          existing.source === 'youtube_captions_ai';
+        if (isLegacy) {
           try {
             const parsed = JSON.parse(existing.payload_json) as {
               compactSegments?: CompactSegment[];
             };
             if (Array.isArray(parsed.compactSegments) && parsed.compactSegments.length > 0) {
+              const referenceVerses = await fetchReferenceBibleVerses(item.bookNr, item.chapter);
+              const bibleReferenceText =
+                referenceVerses.length > 0
+                  ? referenceVerses.map((v) => `${v.verse}. ${v.text}`).join(' ')
+                  : undefined;
+
               const cleaned = cleanCompactSegments(parsed.compactSegments);
               const { segments: polished, proofread } = await proofreadWithWorkersAI(
                 env.AI,
                 cleaned,
-                { bookName: item.bookName, chapter: item.chapter }
+                { bookName: item.bookName, chapter: item.chapter, bibleReferenceText }
               );
-              const nextSource = proofread ? 'youtube_captions_ai' : 'youtube_captions_clean';
+              const annotated = annotateCompactSections(polished, referenceVerses);
+              const nextSource = proofread ? 'youtube_captions_ai_v2' : 'youtube_captions_clean';
               const payload = JSON.stringify({
                 available: true,
                 source: nextSource,
                 language: existing.language || 'pl',
-                compactSegments: polished,
+                compactSegments: annotated,
               });
               await env.DB.prepare(
                 'INSERT OR REPLACE INTO transcripts (video_id, language, source, payload_json) VALUES (?, ?, ?, ?)'
@@ -266,25 +321,35 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
         continue;
       }
 
-      const result = await fetchOneTranscript(vid);
+      const [result, referenceVerses] = await Promise.all([
+        fetchOneTranscript(vid),
+        fetchReferenceBibleVerses(item.bookNr, item.chapter),
+      ]);
       if (result.status === 'ok') {
+        const bibleReferenceText =
+          referenceVerses.length > 0
+            ? referenceVerses.map((v) => `${v.verse}. ${v.text}`).join(' ')
+            : undefined;
+
         const cleaned = cleanCompactSegments(result.segments);
         const { segments: polished, proofread } = result.isManual
           ? { segments: cleaned, proofread: false }
           : await proofreadWithWorkersAI(env.AI, cleaned, {
               bookName: item.bookName,
               chapter: item.chapter,
+              bibleReferenceText,
             });
+        const annotated = annotateCompactSections(polished, referenceVerses);
         const finalSource = result.isManual
           ? 'youtube_captions_clean'
           : proofread
-          ? 'youtube_captions_ai'
-          : 'youtube_captions_clean';
+            ? 'youtube_captions_ai_v2'
+            : 'youtube_captions_clean';
         const payload = JSON.stringify({
           available: true,
           source: finalSource,
           language: result.language,
-          compactSegments: polished,
+          compactSegments: annotated,
         });
 
         await env.DB.prepare(
